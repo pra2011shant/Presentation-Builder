@@ -11,170 +11,108 @@
     var defaultText = Opts("starterText").FirstOrDefault()?.OptionValue ?? "Click to edit text";
 }
 
-<div id="appShell" class="app-shell" data-presentation-id="@activeId" data-default-text="@defaultText">
+<div id="appShell" class="d-flex flex-column flex-grow-1 overflow-hidden" style="min-height:0;" data-presentation-id="@activeId" data-default-text="@defaultText">
     <!-- 1. TOP TOOLBAR (RIBBON) -->
-    <header class="top-ribbon">
-        <div class="ribbon-left">
-            <input id="presentationTitleInput" class="deck-title-input" type="text" value="Loading..." aria-label="Presentation title" />
-            <div class="deck-switcher-wrap">
-                <select id="deckSwitcher" class="deck-switcher" aria-label="Switch presentation">
-                    @foreach (var p in presentations)
-                    {
-                        <option value="@p.PresentationId" selected="@(p.PresentationId == activeId ? "selected" : null)">@p.Title</option>
-                    }
-                </select>
-                <button id="btnNewDeck" class="icon-chip-btn" type="button" title="New Presentation">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                        <path d="M12 5v14M5 12h14"></path>
-                    </svg>
-                </button>
-            </div>
-            <span id="saveStatus" class="save-status">Saved</span>
+    <header class="bg-white border-bottom px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2 flex-shrink-0">
+        <div class="d-flex align-items-center gap-2">
+            <input id="presentationTitleInput" class="form-control form-control-sm fw-semibold border-0 bg-light" style="width: 185px;" type="text" value="Loading..." aria-label="Presentation title" />
+            <select id="deckSwitcher" class="form-select form-select-sm" style="width: 155px;" aria-label="Switch presentation">
+                @foreach (var p in presentations)
+                {
+                    <option value="@p.PresentationId" selected="@(p.PresentationId == activeId ? "selected" : null)">@p.Title</option>
+                }
+            </select>
+            <button id="btnNewDeck" class="btn btn-outline-secondary btn-sm" type="button" title="New Presentation">+</button>
+            <span id="saveStatus" class="badge bg-light text-muted border rounded-pill">Saved</span>
         </div>
 
-        <nav class="ribbon-center" aria-label="Slide tools">
-            <button id="btnAddText" class="ribbon-btn" type="button" title="Add Text Box">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M4 7V4h16v3"></path>
-                    <path d="M9 20h6"></path>
-                    <path d="M12 4v16"></path>
-                </svg>
-                <span>Add Text</span>
-            </button>
+        <nav class="d-flex align-items-center gap-1 flex-wrap" aria-label="Slide tools">
+            <button id="btnAddText" class="btn btn-outline-dark btn-sm" type="button">Add Text</button>
+            <button id="btnAddImage" class="btn btn-outline-dark btn-sm" type="button">Add Image</button>
+            <button id="btnAddVideo" class="btn btn-outline-dark btn-sm" type="button">Add Video</button>
 
-            <button id="btnAddImage" class="ribbon-btn" type="button" title="Add Image">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <path d="M21 15l-5-5L5 21"></path>
-                </svg>
-                <span>Add Image</span>
-            </button>
+            <span class="vr mx-1"></span>
 
-            <button id="btnAddVideo" class="ribbon-btn" type="button" title="Add Video">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="2" y="5" width="14" height="14" rx="2"></rect>
-                    <path d="M16 10l6-3v10l-6-3z"></path>
-                </svg>
-                <span>Add Video</span>
-            </button>
-
-            <div class="ribbon-divider"></div>
-
-            <label class="ribbon-btn bg-picker-label" for="slideBgPicker" title="Slide Background Color">
-                <span id="bgSwatch" class="bg-swatch"></span>
+            <label class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1 mb-0" for="slideBgPicker" title="Slide Background Color">
+                <span id="bgSwatch" class="d-inline-block border rounded-1" style="width:14px;height:14px;background:#ffffff;"></span>
                 <span>Background</span>
-                <input id="slideBgPicker" type="color" value="#ffffff" />
+                <input id="slideBgPicker" type="color" value="#ffffff" class="visually-hidden" />
             </label>
 
-            <select id="slideTransitionSelect" class="ribbon-select" title="Slide Transition Effect" aria-label="Slide transition">
+            <select id="slideTransitionSelect" class="form-select form-select-sm" style="width: 155px;" title="Slide Transition Effect" aria-label="Slide transition">
                 @foreach (var opt in Opts("transition"))
                 {
                     <option value="@opt.OptionValue" selected="@(opt.IsDefault ? "selected" : null)">@opt.OptionLabel</option>
                 }
             </select>
 
-            <div class="ribbon-divider"></div>
+            <span class="vr mx-1"></span>
 
-            <button id="btnUndo" class="ribbon-btn ribbon-icon-only" type="button" title="Undo (Ctrl+Z)" disabled>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M9 14L4 9l5-5"></path>
-                    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path>
-                </svg>
-                <span>Undo</span>
-            </button>
-
-            <button id="btnRedo" class="ribbon-btn ribbon-icon-only" type="button" title="Redo (Ctrl+Y)" disabled>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M15 14l5-5-5-5"></path>
-                    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"></path>
-                </svg>
-                <span>Redo</span>
-            </button>
+            <button id="btnUndo" class="btn btn-outline-secondary btn-sm" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
+            <button id="btnRedo" class="btn btn-outline-secondary btn-sm" type="button" title="Redo (Ctrl+Y)" disabled>Redo</button>
         </nav>
 
-        <div class="ribbon-right">
-            <div class="export-dropdown">
-                <button id="btnExportMenu" class="ribbon-btn" type="button" title="Save or Export Presentation">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                        <polyline points="7 10 12 15 17 10"></polyline>
-                        <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>Export</span>
+        <div class="d-flex align-items-center gap-2">
+            <div class="dropdown">
+                <button id="btnExportMenu" class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                    Export
                 </button>
-                <div id="exportMenu" class="dropdown-menu hidden">
-                    <button id="btnExportJson" type="button" class="dropdown-item">Save Project (.json)</button>
-                    <button id="btnImportJson" type="button" class="dropdown-item">Open Project (.json)</button>
-                    <div class="dropdown-sep"></div>
-                    <button id="btnExportPdf" type="button" class="dropdown-item">Download PDF (.pdf)</button>
-                    <button id="btnExportPptx" type="button" class="dropdown-item">Download PowerPoint (.pptx)</button>
-                </div>
-                <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+                <ul class="dropdown-menu dropdown-menu-end shadow">
+                    <li><button id="btnExportJson" type="button" class="dropdown-item">Save Project (.json)</button></li>
+                    <li><button id="btnImportJson" type="button" class="dropdown-item">Open Project (.json)</button></li>
+                    <li><hr class="dropdown-divider" /></li>
+                    <li><button id="btnExportPdf" type="button" class="dropdown-item">Download PDF (.pdf)</button></li>
+                    <li><button id="btnExportPptx" type="button" class="dropdown-item">Download PowerPoint (.pptx)</button></li>
+                </ul>
+                <input id="importJsonInput" type="file" accept=".json,application/json" class="d-none" />
             </div>
 
-            <a href="/Home/Watch/@activeId" class="ribbon-btn" title="Open Web Player">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polygon points="10 8 16 12 10 16 10 8"></polygon>
-                </svg>
-                <span>Web View</span>
-            </a>
-
-            <button id="btnPresent" class="present-btn" type="button" title="Present Full Screen">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M8 5v14l11-7z"></path>
-                </svg>
-                <span>Present</span>
-            </button>
+            <a href="/Home/Watch/@activeId" class="btn btn-outline-success btn-sm">Web View</a>
+            <button id="btnPresent" class="btn btn-primary btn-sm fw-semibold" type="button">Present</button>
         </div>
     </header>
 
     <!-- MAIN WORKSPACE BODY -->
-    <div class="workspace-body">
+    <div class="d-flex flex-grow-1 overflow-hidden" style="min-height:0;">
         <!-- 2. LEFT SIDEBAR (SLIDE THUMBNAILS) -->
-        <aside class="left-sidebar" aria-label="Slide Thumbnails">
-            <div class="sidebar-header">
-                <span class="sidebar-title">Slides</span>
-                <button id="btnAddSlide" class="add-slide-btn" type="button" title="Add New Slide">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                        <path d="M12 5v14M5 12h14"></path>
-                    </svg>
-                </button>
+        <aside class="bg-white border-end d-flex flex-column flex-shrink-0" style="width: 224px;" aria-label="Slide Thumbnails">
+            <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between">
+                <span class="text-uppercase text-muted fw-bold small">Slides</span>
+                <button id="btnAddSlide" class="btn btn-primary btn-sm py-0 px-2 fw-bold" type="button" title="Add New Slide">+</button>
             </div>
-            <div id="thumbnailsList" class="thumbnails-list"></div>
+            <div id="thumbnailsList" class="flex-grow-1 overflow-auto p-2 d-flex flex-column gap-2"></div>
         </aside>
 
         <!-- 3. CENTER STAGE (MAIN 16:9 CANVAS) -->
-        <main id="centerStage" class="center-stage">
-            <div id="canvasViewport" class="canvas-viewport">
-                <div id="slideStage" class="slide-stage">
-                    <div id="slideCanvas" class="slide-canvas" tabindex="0"></div>
-                    <div id="smartGuidesLayer" class="smart-guides-layer"></div>
-                    <div id="canvasDropOverlay" class="canvas-drop-overlay hidden">
-                        <span>Drop Image or Video to Add to Slide</span>
+        <main id="centerStage" class="flex-grow-1 bg-light d-flex flex-column p-3 overflow-hidden" style="min-width:0;">
+            <div id="canvasViewport" class="flex-grow-1 d-flex align-items-center justify-content-center overflow-hidden" style="min-height:0;">
+                <div id="slideStage" class="position-relative bg-white shadow border rounded-1 overflow-hidden">
+                    <div id="slideCanvas" class="position-relative overflow-hidden user-select-none" style="width:960px;height:540px;transform-origin:top left;outline:none;" tabindex="0"></div>
+                    <div id="smartGuidesLayer" class="position-absolute top-0 start-0 w-100 h-100" style="pointer-events:none;z-index:25;"></div>
+                    <div id="canvasDropOverlay" class="position-absolute top-0 start-0 w-100 h-100 d-none align-items-center justify-content-center bg-primary bg-opacity-10 border border-2 border-primary" style="pointer-events:none;z-index:30;">
+                        <span class="badge bg-white text-primary shadow px-3 py-2 rounded-pill fs-6">Drop Image or Video to Add to Slide</span>
                     </div>
                 </div>
             </div>
-            <div class="stage-footer">
+            <div class="d-flex justify-content-between align-items-center text-muted small pt-2">
                 <span id="slideIndicator">Slide 1 of 1</span>
-                <span class="stage-hint">Click text to type • Drag to move with smart guides • Drag top handle to rotate • Drop files onto canvas</span>
+                <span class="d-none d-md-inline">Click text to type • Drag with smart guides • Top handle to rotate • Drop files onto canvas</span>
             </div>
         </main>
 
         <!-- 4. RIGHT PANEL (CONTEXT PROPERTIES - VISIBLE ONLY WHEN ELEMENT SELECTED) -->
-        <aside id="rightPanel" class="right-panel hidden" aria-label="Element Properties">
-            <div class="panel-header">
-                <span id="propPanelTitle" class="panel-title">Properties</span>
-                <button id="btnCloseProps" class="panel-close-btn" type="button" title="Deselect">&times;</button>
+        <aside id="rightPanel" class="bg-white border-start d-none flex-column flex-shrink-0 overflow-hidden" style="width: 285px;" aria-label="Element Properties">
+            <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between">
+                <span id="propPanelTitle" class="fw-bold small">Properties</span>
+                <button id="btnCloseProps" class="btn-close btn-sm" type="button" aria-label="Deselect"></button>
             </div>
 
-            <div class="panel-body">
+            <div class="flex-grow-1 overflow-auto p-3 d-flex flex-column gap-3">
                 <!-- Text-only controls -->
-                <div id="textPropsGroup" class="prop-section hidden">
-                    <div class="prop-group">
-                        <label class="prop-label" for="propFontFamily">Font Family</label>
-                        <select id="propFontFamily" class="prop-input">
+                <div id="textPropsGroup" class="d-none border-bottom pb-3">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted mb-1" for="propFontFamily">Font Family</label>
+                        <select id="propFontFamily" class="form-select form-select-sm">
                             @foreach (var opt in Opts("fontFamily"))
                             {
                                 <option value="@opt.OptionValue">@opt.OptionLabel</option>
@@ -182,59 +120,59 @@
                         </select>
                     </div>
 
-                    <div class="prop-row">
-                        <div class="prop-group">
-                            <label class="prop-label" for="propFontSize">Font Size</label>
-                            <input id="propFontSize" class="prop-input" type="number" min="10" max="140" step="1" />
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-muted mb-1" for="propFontSize">Font Size</label>
+                            <input id="propFontSize" class="form-control form-control-sm" type="number" min="10" max="140" step="1" />
                         </div>
-                        <div class="prop-group">
-                            <label class="prop-label" for="propTextColor">Text Color</label>
-                            <input id="propTextColor" class="prop-color" type="color" />
-                        </div>
-                    </div>
-
-                    <div class="prop-group">
-                        <label class="prop-label">Style &amp; Alignment</label>
-                        <div class="segmented-bar">
-                            <button id="propBoldBtn" type="button" class="seg-btn" title="Bold"><strong>B</strong></button>
-                            <button id="propItalicBtn" type="button" class="seg-btn" title="Italic"><em>I</em></button>
-                            <button data-align="left" type="button" class="seg-btn align-btn" title="Align Left">L</button>
-                            <button data-align="center" type="button" class="seg-btn align-btn" title="Align Center">C</button>
-                            <button data-align="right" type="button" class="seg-btn align-btn" title="Align Right">R</button>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-muted mb-1" for="propTextColor">Text Color</label>
+                            <input id="propTextColor" class="form-control form-control-sm form-control-color w-100" type="color" />
                         </div>
                     </div>
 
-                    <div class="prop-group">
-                        <label class="prop-label" for="propBoxBg">Fill Color</label>
-                        <div class="inline-color-wrap">
-                            <input id="propBoxBg" class="prop-color" type="color" />
-                            <button id="btnTransparentBg" type="button" class="mini-clear-btn" title="Transparent">Clear</button>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Style &amp; Alignment</label>
+                        <div class="btn-group btn-group-sm w-100">
+                            <button id="propBoldBtn" type="button" class="btn btn-outline-secondary"><strong>B</strong></button>
+                            <button id="propItalicBtn" type="button" class="btn btn-outline-secondary"><em>I</em></button>
+                            <button data-align="left" type="button" class="btn btn-outline-secondary align-btn">L</button>
+                            <button data-align="center" type="button" class="btn btn-outline-secondary align-btn">C</button>
+                            <button data-align="right" type="button" class="btn btn-outline-secondary align-btn">R</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="form-label small fw-semibold text-muted mb-1" for="propBoxBg">Fill Color</label>
+                        <div class="input-group input-group-sm">
+                            <input id="propBoxBg" class="form-control form-control-color" type="color" />
+                            <button id="btnTransparentBg" type="button" class="btn btn-outline-secondary">Clear</button>
                         </div>
                     </div>
                 </div>
 
                 <!-- Image/Video source controls -->
-                <div id="mediaPropsGroup" class="prop-section hidden">
-                    <div class="prop-group">
-                        <label class="prop-label" for="propMediaUrl">Source URL</label>
-                        <input id="propMediaUrl" class="prop-input" type="text" placeholder="https://..." />
+                <div id="mediaPropsGroup" class="d-none border-bottom pb-3">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted mb-1" for="propMediaUrl">Source URL</label>
+                        <input id="propMediaUrl" class="form-control form-control-sm" type="text" placeholder="https://..." />
                     </div>
-                    <div class="prop-group">
-                        <label class="prop-label" for="propMediaUpload">Or Upload File</label>
-                        <input id="propMediaUpload" class="prop-file" type="file" />
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold text-muted mb-1" for="propMediaUpload">Or Upload File</label>
+                        <input id="propMediaUpload" class="form-control form-control-sm" type="file" />
                     </div>
-                    <div id="imageFitGroup" class="prop-group hidden">
-                        <label class="prop-label" for="propObjectFit">Image Fit</label>
-                        <select id="propObjectFit" class="prop-input">
+                    <div id="imageFitGroup" class="d-none mb-2">
+                        <label class="form-label small fw-semibold text-muted mb-1" for="propObjectFit">Image Fit</label>
+                        <select id="propObjectFit" class="form-select form-select-sm">
                             @foreach (var opt in Opts("objectFit"))
                             {
                                 <option value="@opt.OptionValue">@opt.OptionLabel</option>
                             }
                         </select>
                     </div>
-                    <div id="videoPlayGroup" class="prop-group hidden">
-                        <label class="prop-label" for="propVideoPlayMode">Video Playback</label>
-                        <select id="propVideoPlayMode" class="prop-input">
+                    <div id="videoPlayGroup" class="d-none">
+                        <label class="form-label small fw-semibold text-muted mb-1" for="propVideoPlayMode">Video Playback</label>
+                        <select id="propVideoPlayMode" class="form-select form-select-sm">
                             @foreach (var opt in Opts("videoPlayMode"))
                             {
                                 <option value="@opt.OptionValue">@opt.OptionLabel</option>
@@ -244,26 +182,26 @@
                 </div>
 
                 <!-- Common visual effects -->
-                <div class="prop-section">
-                    <div class="prop-row">
-                        <div class="prop-group">
-                            <label class="prop-label" for="propRotation">Rotate (deg)</label>
-                            <input id="propRotation" class="prop-input" type="number" min="-360" max="360" step="1" />
+                <div class="border-bottom pb-3">
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-muted mb-1" for="propRotation">Rotate (deg)</label>
+                            <input id="propRotation" class="form-control form-control-sm" type="number" min="-360" max="360" step="1" />
                         </div>
-                        <div class="prop-group">
-                            <label class="prop-label" for="propRadius">Radius</label>
-                            <input id="propRadius" class="prop-input" type="number" min="0" max="120" step="2" />
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-muted mb-1" for="propRadius">Radius</label>
+                            <input id="propRadius" class="form-control form-control-sm" type="number" min="0" max="120" step="2" />
                         </div>
                     </div>
 
-                    <div class="prop-row">
-                        <div class="prop-group">
-                            <label class="prop-label" for="propOpacity">Opacity</label>
-                            <input id="propOpacity" class="prop-input" type="range" min="0.1" max="1" step="0.05" />
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-muted mb-1" for="propOpacity">Opacity</label>
+                            <input id="propOpacity" class="form-range" type="range" min="0.1" max="1" step="0.05" />
                         </div>
-                        <div class="prop-group">
-                            <label class="prop-label" for="propShadow">Shadow</label>
-                            <select id="propShadow" class="prop-input">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-muted mb-1" for="propShadow">Shadow</label>
+                            <select id="propShadow" class="form-select form-select-sm">
                                 @foreach (var opt in Opts("shadow"))
                                 {
                                     <option value="@opt.OptionValue">@opt.OptionLabel</option>
@@ -272,9 +210,9 @@
                         </div>
                     </div>
 
-                    <div class="prop-group">
-                        <label class="prop-label" for="propAnimation">Element Animation</label>
-                        <select id="propAnimation" class="prop-input">
+                    <div>
+                        <label class="form-label small fw-semibold text-muted mb-1" for="propAnimation">Element Animation</label>
+                        <select id="propAnimation" class="form-select form-select-sm">
                             @foreach (var opt in Opts("animation"))
                             {
                                 <option value="@opt.OptionValue">@opt.OptionLabel</option>
@@ -284,62 +222,68 @@
                 </div>
 
                 <!-- Layering & Delete -->
-                <div class="prop-section prop-actions">
-                    <div class="prop-row">
-                        <button id="btnBringFront" type="button" class="secondary-btn">Bring Forward</button>
-                        <button id="btnSendBack" type="button" class="secondary-btn">Send Back</button>
+                <div class="d-grid gap-2">
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <button id="btnBringFront" type="button" class="btn btn-outline-secondary btn-sm w-100">Bring Forward</button>
+                        </div>
+                        <div class="col-6">
+                            <button id="btnSendBack" type="button" class="btn btn-outline-secondary btn-sm w-100">Send Back</button>
+                        </div>
                     </div>
-                    <button id="btnDeleteElement" type="button" class="danger-btn">Delete Element</button>
+                    <button id="btnDeleteElement" type="button" class="btn btn-outline-danger btn-sm">Delete Element</button>
                 </div>
             </div>
         </aside>
     </div>
 </div>
 
-<!-- LIGHTWEIGHT MEDIA INSERT MODAL -->
-<div id="mediaModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-        <div class="modal-head">
-            <h3 id="mediaModalTitle">Add Media</h3>
-            <button id="btnCloseMediaModal" class="panel-close-btn" type="button">&times;</button>
-        </div>
-        <div class="modal-body">
-            <div class="prop-group">
-                <label class="prop-label" for="modalMediaUrl">Paste Image / Video / YouTube URL</label>
-                <input id="modalMediaUrl" class="prop-input" type="text" placeholder="https://example.com/..." />
+<!-- BOOTSTRAP MODAL FOR MEDIA INSERT -->
+<div class="modal fade" id="mediaModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 id="mediaModalTitle" class="modal-title fw-bold">Add Media</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-or"><span>OR</span></div>
-            <div class="prop-group">
-                <label class="prop-label" for="modalMediaFile">Upload from Computer</label>
-                <input id="modalMediaFile" class="prop-file" type="file" />
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted" for="modalMediaUrl">Paste Image / Video / YouTube URL</label>
+                    <input id="modalMediaUrl" class="form-control" type="text" placeholder="https://example.com/..." />
+                </div>
+                <div class="text-center text-muted small fw-bold my-2">OR</div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted" for="modalMediaFile">Upload from Computer</label>
+                    <input id="modalMediaFile" class="form-control" type="file" />
+                </div>
+                <div id="modalVideoModeGroup" class="d-none">
+                    <label class="form-label small fw-semibold text-muted" for="modalVideoPlayMode">Video Playback</label>
+                    <select id="modalVideoPlayMode" class="form-select">
+                        @foreach (var opt in Opts("videoPlayMode"))
+                        {
+                            <option value="@opt.OptionValue">@opt.OptionLabel</option>
+                        }
+                    </select>
+                </div>
             </div>
-            <div id="modalVideoModeGroup" class="prop-group hidden">
-                <label class="prop-label" for="modalVideoPlayMode">Video Playback</label>
-                <select id="modalVideoPlayMode" class="prop-input">
-                    @foreach (var opt in Opts("videoPlayMode"))
-                    {
-                        <option value="@opt.OptionValue">@opt.OptionLabel</option>
-                    }
-                </select>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button id="btnConfirmMedia" type="button" class="btn btn-primary btn-sm fw-semibold">Insert</button>
             </div>
-        </div>
-        <div class="modal-foot">
-            <button id="btnCancelMedia" type="button" class="secondary-btn">Cancel</button>
-            <button id="btnConfirmMedia" type="button" class="present-btn">Insert</button>
         </div>
     </div>
 </div>
 
 <!-- FULL-SCREEN PRESENTATION OVERLAY -->
-<div id="presentOverlay" class="present-overlay hidden">
-    <div id="presentStageWrap" class="present-stage-wrap">
-        <div id="presentCanvas" class="present-canvas"></div>
+<div id="presentOverlay" class="position-fixed top-0 start-0 w-100 h-100 bg-dark d-none align-items-center justify-content-center" style="z-index:1060;">
+    <div id="presentStageWrap" class="shadow-lg overflow-hidden" style="width:960px;height:540px;transform-origin:center center;">
+        <div id="presentCanvas" class="position-relative overflow-hidden" style="width:960px;height:540px;"></div>
     </div>
-    <div class="present-controls">
-        <button id="btnPresentPrev" type="button" title="Previous Slide">&#8592;</button>
-        <span id="presentCounter">1 / 1</span>
-        <button id="btnPresentNext" type="button" title="Next Slide">&#8594;</button>
-        <button id="btnExitPresent" type="button" title="Exit (Esc)">Exit</button>
+    <div class="position-fixed bottom-0 start-50 translate-middle-x mb-3 bg-dark bg-opacity-75 border border-secondary rounded-pill px-3 py-1 d-flex align-items-center gap-2 text-white">
+        <button id="btnPresentPrev" type="button" class="btn btn-outline-light btn-sm rounded-pill">&larr;</button>
+        <span id="presentCounter" class="small fw-semibold px-2">1 / 1</span>
+        <button id="btnPresentNext" type="button" class="btn btn-outline-light btn-sm rounded-pill">&rarr;</button>
+        <button id="btnExitPresent" type="button" class="btn btn-danger btn-sm rounded-pill">Exit</button>
     </div>
 </div>
 

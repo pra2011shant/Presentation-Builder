@@ -5,12 +5,12 @@
     var presentations = ViewBag.Presentations as List<PresentationSummaryDto> ?? new List<PresentationSummaryDto>();
 }
 
-<div id="watchShell" class="watch-shell" data-presentation-id="@activeId">
-    <header class="watch-topbar">
-        <div class="watch-top-left">
-            <span class="watch-live-pill">WEB PRESENTATION</span>
-            <h1 id="watchTitle" class="watch-title">Loading presentation...</h1>
-            <select id="watchDeckSwitcher" class="watch-select" aria-label="Choose presentation to play">
+<div id="watchShell" class="d-flex flex-column flex-grow-1 overflow-hidden bg-dark text-white" style="min-height:0;" data-presentation-id="@activeId">
+    <header class="border-bottom border-secondary px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-success">WEB PRESENTATION</span>
+            <h1 id="watchTitle" class="h6 fw-bold mb-0">Loading presentation...</h1>
+            <select id="watchDeckSwitcher" class="form-select form-select-sm bg-dark text-white border-secondary" style="width: 185px;" aria-label="Choose presentation to play">
                 @foreach (var p in presentations)
                 {
                     <option value="@p.PresentationId" selected="@(p.PresentationId == activeId ? "selected" : null)">@p.Title</option>
@@ -18,60 +18,42 @@
             </select>
         </div>
 
-        <div class="watch-top-actions">
-            <button id="watchAutoPlayBtn" type="button" class="watch-btn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <polygon points="10 8 16 12 10 16 10 8"></polygon>
-                </svg>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button id="watchAutoPlayBtn" type="button" class="btn btn-outline-light btn-sm">
                 <span id="watchAutoPlayLabel">Auto-Play: Off</span>
             </button>
-
-            <button id="watchCopyLinkBtn" type="button" class="watch-btn" title="Copy Web Link">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
-                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
-                </svg>
-                <span>Share Link</span>
-            </button>
-
-            <button id="watchFullscreenBtn" type="button" class="watch-btn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
-                </svg>
-                <span>Fullscreen</span>
-            </button>
-
-            <a href="/Home/Editor/@activeId" class="watch-btn watch-btn-accent">Edit in Studio</a>
+            <button id="watchCopyLinkBtn" type="button" class="btn btn-outline-light btn-sm">Share Link</button>
+            <button id="watchFullscreenBtn" type="button" class="btn btn-outline-light btn-sm">Fullscreen</button>
+            <a href="/Home/Editor/@activeId" class="btn btn-primary btn-sm fw-semibold">Edit in Studio</a>
         </div>
     </header>
 
-    <main id="watchStageArea" class="watch-stage-area">
-        <button id="watchSidePrev" type="button" class="watch-nav-arrow watch-arrow-left" title="Previous Slide">&#8249;</button>
+    <main id="watchStageArea" class="flex-grow-1 d-flex align-items-center justify-content-center position-relative p-3 overflow-hidden" style="min-height:0;">
+        <button id="watchSidePrev" type="button" class="btn btn-dark border border-secondary rounded-circle position-absolute start-0 ms-3 fs-4" style="width:44px;height:44px;z-index:10;" title="Previous Slide">&lsaquo;</button>
 
-        <div id="watchViewport" class="watch-viewport">
-            <div id="watchFrame" class="watch-frame">
-                <div id="watchCanvas" class="watch-canvas"></div>
+        <div id="watchViewport" class="w-100 h-100 d-flex align-items-center justify-content-center">
+            <div id="watchFrame" class="bg-white shadow-lg rounded-2 overflow-hidden">
+                <div id="watchCanvas" class="position-relative overflow-hidden" style="width:960px;height:540px;transform-origin:top left;"></div>
             </div>
         </div>
 
-        <button id="watchSideNext" type="button" class="watch-nav-arrow watch-arrow-right" title="Next Slide">&#8250;</button>
+        <button id="watchSideNext" type="button" class="btn btn-dark border border-secondary rounded-circle position-absolute end-0 me-3 fs-4" style="width:44px;height:44px;z-index:10;" title="Next Slide">&rsaquo;</button>
     </main>
 
-    <footer class="watch-bottom-bar">
-        <div class="watch-progress-track">
-            <div id="watchProgressFill" class="watch-progress-fill"></div>
+    <footer class="border-top border-secondary bg-dark">
+        <div class="progress rounded-0" style="height: 4px;">
+            <div id="watchProgressFill" class="progress-bar bg-success" role="progressbar" style="width: 0%;"></div>
         </div>
-        <div class="watch-controls-row">
-            <div class="watch-pager">
-                <button id="watchPrevBtn" type="button" class="watch-btn">Previous</button>
-                <span id="watchCounter" class="watch-counter">1 / 1</span>
-                <button id="watchNextBtn" type="button" class="watch-btn">Next</button>
+        <div class="px-3 py-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2">
+                <button id="watchPrevBtn" type="button" class="btn btn-outline-light btn-sm">Previous</button>
+                <span id="watchCounter" class="small fw-semibold px-2">1 / 1</span>
+                <button id="watchNextBtn" type="button" class="btn btn-outline-light btn-sm">Next</button>
             </div>
-            <div id="watchSlideDots" class="watch-slide-dots"></div>
-            <div class="watch-export-links">
-                <a href="/api/presentations/@activeId/export/pptx" class="watch-mini-link">PPTX</a>
-                <a href="/api/presentations/@activeId/export/pdf" class="watch-mini-link">PDF</a>
+            <div id="watchSlideDots" class="d-flex align-items-center gap-1 overflow-auto"></div>
+            <div class="d-flex gap-2">
+                <a href="/api/presentations/@activeId/export/pptx" class="btn btn-outline-info btn-sm">PPTX</a>
+                <a href="/api/presentations/@activeId/export/pdf" class="btn btn-outline-info btn-sm">PDF</a>
             </div>
         </div>
     </footer>

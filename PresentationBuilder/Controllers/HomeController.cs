@@ -30,7 +30,7 @@ public class HomeController : Controller
         ViewBag.AppMenus = menusTask.Result;
         ViewBag.ActiveNav = "dashboard";
         ViewBag.ActivePresentationId = presentations.FirstOrDefault()?.PresentationId;
-        ViewBag.BodyClass = "master-scroll-body";
+        ViewBag.BodyClass = "bg-light";
         return View(presentations);
     }
 
@@ -47,7 +47,7 @@ public class HomeController : Controller
         ViewBag.ActiveNav = "editor";
         ViewBag.ActivePresentationId = ResolveActiveId(id, presentations);
         ViewBag.Presentations = presentations;
-        ViewBag.BodyClass = "master-fixed-body";
+        ViewBag.BodyClass = "bg-light d-flex flex-column vh-100 overflow-hidden";
         return View();
     }
 
@@ -62,7 +62,7 @@ public class HomeController : Controller
         ViewBag.ActiveNav = "watch";
         ViewBag.ActivePresentationId = ResolveActiveId(id, presentations);
         ViewBag.Presentations = presentations;
-        ViewBag.BodyClass = "master-scroll-body watch-theme-body";
+        ViewBag.BodyClass = "bg-dark text-light d-flex flex-column vh-100 overflow-hidden";
         return View();
     }
 

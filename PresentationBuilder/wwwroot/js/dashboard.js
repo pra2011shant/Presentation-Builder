@@ -27,7 +27,7 @@
     document.getElementById('dashSearchInput')?.addEventListener('input', (ev) => {
         const q = ev.target.value.trim().toLowerCase();
         document.querySelectorAll('.deck-card').forEach(card => {
-            card.classList.toggle('hidden', q.length > 0 && !(card.dataset.title || '').includes(q));
+            card.classList.toggle('d-none', q.length > 0 && !(card.dataset.title || '').includes(q));
         });
     });
 
@@ -55,7 +55,7 @@
 
     document.querySelectorAll('[data-delete-id]').forEach(btn => {
         btn.addEventListener('click', async () => {
-            if (!confirm('Delete this presentation permanently?')) return;
+            if (!confirm('Delete this presentation?')) return;
             await api(`/api/presentations/${btn.dataset.deleteId}`, 'DELETE');
             window.location.reload();
         });

@@ -1,5 +1,5 @@
 (() => {
-    const { VIRTUAL_W, VIRTUAL_H, api, createElementNode } = window.SlideCore;
+    const { VIRTUAL_W, VIRTUAL_H, api, applySlideTransition, createElementNode } = window.SlideCore;
 
     const shell = document.getElementById('watchShell');
     const presentationId = Number(shell.dataset.presentationId || 1);
@@ -33,18 +33,15 @@
 
         const slide = slides[currentIndex];
         elCanvas.innerHTML = '';
-        elCanvas.className = 'watch-canvas';
         elCanvas.style.backgroundColor = slide.backgroundColor || '#ffffff';
-
-        void elCanvas.offsetWidth;
-        const trans = slide.transitionType || 'fade';
-        if (trans !== 'none') elCanvas.classList.add(`slide-trans-${trans}`);
 
         const sorted = [...slide.elements].sort((a, b) => (a.zIndex - b.zIndex) || (a.elementId - b.elementId));
         sorted.forEach(el => {
             const { wrap } = createElementNode(el, { isPresentMode: true });
             elCanvas.appendChild(wrap);
         });
+
+        applySlideTransition(elCanvas, slide.transitionType || 'fade');
 
         elCounter.textContent = `${currentIndex + 1} / ${slides.length}`;
         elProgress.style.width = `${((currentIndex + 1) / slides.length) * 100}%`;
@@ -53,7 +50,7 @@
         slides.forEach((s, idx) => {
             const dot = document.createElement('button');
             dot.type = 'button';
-            dot.className = `watch-dot${idx === currentIndex ? ' active' : ''}`;
+            dot.className = `btn btn-sm ${idx === currentIndex ? 'btn-primary' : 'btn-outline-secondary'}`;
             dot.textContent = String(idx + 1);
             dot.title = s.title || `Slide ${idx + 1}`;
             dot.addEventListener('click', () => {
@@ -92,10 +89,12 @@
         if (autoPlayTimer) {
             clearInterval(autoPlayTimer);
             autoPlayTimer = null;
-            elAutoBtn.classList.remove('active');
+            elAutoBtn.classList.remove('btn-success');
+            elAutoBtn.classList.add('btn-outline-light');
             elAutoLabel.textContent = 'Auto-Play: Off';
         } else {
-            elAutoBtn.classList.add('active');
+            elAutoBtn.classList.remove('btn-outline-light');
+            elAutoBtn.classList.add('btn-success');
             elAutoLabel.textContent = 'Auto-Play: On (5s)';
             autoPlayTimer = setInterval(() => nextSlide(true), 5000);
         }

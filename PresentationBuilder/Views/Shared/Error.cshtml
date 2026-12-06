@@ -1,18 +1,18 @@
-﻿@model ErrorViewModel
+@model ErrorViewModel
 @{
     ViewData["Title"] = "Error";
 }
 
-<main class="dash-page">
-    <div class="stat-card">
-        <span class="stat-label" style="color: var(--danger);">Error</span>
-        <h1 class="dash-section-title">Something went wrong while processing your request.</h1>
-        @if (Model.ShowRequestId)
-        {
-            <p class="stat-meta"><strong>Request ID:</strong> <code>@Model.RequestId</code></p>
-        }
-        <div class="stat-quick-links" style="margin-top: 12px;">
-            <a href="/" class="stat-pill-edit">Back to Dashboard</a>
+<main class="container-xl py-4">
+    <div class="card border-danger shadow-sm">
+        <div class="card-body">
+            <h1 class="h5 text-danger fw-bold">Error</h1>
+            <p class="mb-2">Something went wrong while processing your request.</p>
+            @if (Model.ShowRequestId)
+            {
+                <p class="small text-muted"><strong>Request ID:</strong> <code>@Model.RequestId</code></p>
+            }
+            <a href="/" class="btn btn-primary btn-sm">Back to Dashboard</a>
         </div>
     </div>
 </main>

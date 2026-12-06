@@ -19,6 +19,13 @@
         rotation: 0
     };
 
+    const SHADOW_CLASSES = {
+        none: 'shadow-none',
+        sm: 'shadow-sm',
+        md: 'shadow',
+        lg: 'shadow-lg'
+    };
+
     async function api(url, method = 'GET', body = null) {
         const opts = { method, headers: {} };
         if (body !== null) {
@@ -51,17 +58,45 @@
             : `https://www.youtube.com/embed/${match[1]}`;
     }
 
-    /**
-     * Renders a SlideElementDto into a positioned DOM element.
-     * options: { interactive?: boolean, isPresentMode?: boolean, previewOnly?: boolean }
-     */
+    function applyElementAnimation(wrap, animationName, baseRotation) {
+        if (!wrap.animate || !animationName || animationName === 'none') return;
+        const rot = baseRotation ? `rotate(${baseRotation}deg) ` : '';
+        const keyframesMap = {
+            fadeIn: [{ opacity: 0 }, { opacity: 1 }],
+            slideUp: [{ opacity: 0, transform: `${rot}translateY(28px)` }, { opacity: 1, transform: `${rot}translateY(0)` }],
+            slideLeft: [{ opacity: 0, transform: `${rot}translateX(34px)` }, { opacity: 1, transform: `${rot}translateX(0)` }],
+            zoomIn: [{ opacity: 0, transform: `${rot}scale(0.86)` }, { opacity: 1, transform: `${rot}scale(1)` }]
+        };
+        const frames = keyframesMap[animationName];
+        if (frames) {
+            wrap.animate(frames, { duration: 500, easing: 'ease', fill: 'both' });
+        }
+    }
+
+    function applySlideTransition(canvasEl, transitionType) {
+        if (!canvasEl.animate || !transitionType || transitionType === 'none') return;
+        const map = {
+            fade: [{ opacity: 0 }, { opacity: 1 }],
+            slide: [{ opacity: 0.25, transform: 'translateX(60px)' }, { opacity: 1, transform: 'translateX(0)' }],
+            zoom: [{ opacity: 0.2, transform: 'scale(0.92)' }, { opacity: 1, transform: 'scale(1)' }]
+        };
+        const frames = map[transitionType];
+        if (frames) {
+            const currentTransform = canvasEl.style.transform || '';
+            const scaledFrames = frames.map(f => ({
+                ...f,
+                transform: f.transform ? `${currentTransform} ${f.transform}`.trim() : currentTransform
+            }));
+            canvasEl.animate(scaledFrames, { duration: 380, easing: 'ease-out' });
+        }
+    }
+
     function createElementNode(el, options = {}) {
         const { interactive = false, isPresentMode = false, previewOnly = false } = options;
         const style = parseStyle(el);
 
         const wrap = document.createElement('div');
-        wrap.className = interactive ? 'canvas-el' : 'canvas-el-static';
-        wrap.style.position = 'absolute';
+        wrap.className = 'position-absolute';
         wrap.style.left = `${el.posX}px`;
         wrap.style.top = `${el.posY}px`;
         wrap.style.width = `${el.width}px`;
@@ -69,21 +104,23 @@
         wrap.style.zIndex = String(el.zIndex || 1);
         wrap.style.opacity = String(style.opacity ?? 1);
         wrap.style.borderRadius = `${style.borderRadius || 0}px`;
+        if (interactive) wrap.style.cursor = 'move';
         if (style.rotation) wrap.style.transform = `rotate(${style.rotation}deg)`;
 
-        if (isPresentMode && style.animation && style.animation !== 'none') {
-            wrap.classList.add(`anim-${style.animation}`);
-        }
-
         const inner = document.createElement('div');
-        inner.className = `canvas-el-inner shadow-${style.shadow || 'none'}`;
+        const shadowCls = SHADOW_CLASSES[style.shadow] || 'shadow-none';
+        inner.className = `w-100 h-100 overflow-hidden d-flex align-items-stretch ${shadowCls}`;
         inner.style.borderRadius = `${style.borderRadius || 0}px`;
         inner.style.backgroundColor = style.backgroundColor || 'transparent';
 
         if (el.elementType === 'text') {
             const txt = document.createElement('div');
-            txt.className = 'el-text-content';
+            txt.className = 'w-100 h-100 p-2 overflow-hidden';
             txt.textContent = el.content || '';
+            txt.style.whiteSpace = 'pre-wrap';
+            txt.style.wordBreak = 'break-word';
+            txt.style.lineHeight = '1.35';
+            txt.style.outline = 'none';
             txt.style.fontFamily = style.fontFamily;
             txt.style.fontSize = `${style.fontSize}px`;
             txt.style.fontWeight = style.fontWeight;
@@ -93,32 +130,32 @@
             inner.appendChild(txt);
         } else if (el.elementType === 'image') {
             const img = document.createElement('img');
-            img.className = 'el-image-content';
+            img.className = 'w-100 h-100 d-block';
             img.src = el.content || '';
             img.alt = 'Slide image';
             img.style.objectFit = style.objectFit || 'cover';
+            img.style.pointerEvents = 'none';
             img.draggable = false;
             inner.appendChild(img);
         } else if (el.elementType === 'video') {
             const vWrap = document.createElement('div');
-            vWrap.className = 'el-video-wrap';
+            vWrap.className = 'w-100 h-100 bg-dark position-relative';
             if (previewOnly) {
-                vWrap.style.display = 'grid';
-                vWrap.style.placeItems = 'center';
-                vWrap.style.color = '#f8fafc';
-                vWrap.style.fontSize = '22px';
+                vWrap.className += ' d-flex align-items-center justify-content-center text-white fs-4';
                 vWrap.textContent = 'Video';
             } else {
                 const autoPlay = isPresentMode && style.videoPlayMode === 'auto';
                 const embed = toEmbedVideoUrl(el.content, autoPlay);
                 if (embed) {
                     const iframe = document.createElement('iframe');
+                    iframe.className = 'w-100 h-100 border-0 d-block';
                     iframe.src = embed;
                     iframe.allow = 'autoplay; fullscreen';
                     iframe.allowFullscreen = true;
                     vWrap.appendChild(iframe);
                 } else {
                     const video = document.createElement('video');
+                    video.className = 'w-100 h-100 d-block';
                     video.src = el.content || '';
                     video.controls = isPresentMode;
                     if (autoPlay) {
@@ -131,11 +168,19 @@
                     }
                     vWrap.appendChild(video);
                 }
+                if (interactive) {
+                    const shield = document.createElement('div');
+                    shield.className = 'position-absolute top-0 start-0 w-100 h-100';
+                    vWrap.appendChild(shield);
+                }
             }
             inner.appendChild(vWrap);
         }
 
         wrap.appendChild(inner);
+        if (isPresentMode) {
+            applyElementAnimation(wrap, style.animation, style.rotation);
+        }
         return { wrap, style };
     }
 
@@ -159,6 +204,7 @@
         api,
         parseStyle,
         toEmbedVideoUrl,
+        applySlideTransition,
         createElementNode,
         createDeckAndRedirect,
         importDeckFile

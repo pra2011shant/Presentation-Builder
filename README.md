@@ -168,7 +168,7 @@ Each row in `dbo.SlideElements` stores typography, visual effects, playback, and
 - **Backend:** ASP.NET Core 8.0 MVC & Web API
 - **Database:** SQL Server (`Microsoft.Data.SqlClient` `7.1.2`, Stored Procedures + `OPENJSON`)
 - **Export Engines:** `DocumentFormat.OpenXml` `3.5.1` (`.pptx`), `QuestPDF` `2026.9.2` (`.pdf`)
-- **Frontend:** Vanilla HTML5 / CSS3 / ES6+ (`960×540` scaled 16:9 engine)
+- **Frontend:** Bootstrap 5.1 + Vanilla ES6+ (`960×540` scaled 16:9 engine & Web Animations API)
 
 ```text
 PresentationBuilder/
@@ -176,6 +176,8 @@ PresentationBuilder/
 ├── README.md
 └── PresentationBuilder/
     ├── Controllers/
+    │   ├── AccountController.cs              # Admin / User Cookie Login & Logout
+    │   ├── AdminController.cs                # Admin Dashboard, Restore & Permanent Delete
     │   ├── HomeController.cs                 # Dashboard, Editor, Watch routes
     │   └── Api/PresentationsController.cs    # REST API + Upload + JSON/PDF/PPTX Export
     ├── Database/
@@ -186,13 +188,15 @@ PresentationBuilder/
     │   ├── PresentationRepository.cs         # ADO.NET Stored Procedure repository
     │   └── PresentationExportService.cs      # PPTX & PDF generator
     ├── Views/
-    │   ├── Shared/_Layout.cshtml             # Master Page Navigation Menu
+    │   ├── Shared/_Layout.cshtml             # Master Page Navigation Menu (Bootstrap 5)
+    │   ├── Account/Login.cshtml              # Admin & User Sign-In Page
+    │   ├── Admin/Index.cshtml                # Admin Control Center
     │   └── Home/
     │       ├── Index.cshtml                  # Dashboard
     │       ├── Editor.cshtml                 # 4-Part Slide Studio
     │       └── Watch.cshtml                  # Web Presentation Player
     ├── wwwroot/
-    │   ├── css/editor.css                    # Master, Dashboard, Studio & Player styles
+    │   ├── lib/bootstrap/dist/               # Local Bootstrap 5.1 CSS & JS Bundle
     │   └── js/
     │       ├── slide-core.js                 # Shared 16:9 renderer, style parser & API helper
     │       ├── dashboard.js                  # Dashboard previews, search, import/delete
