@@ -25,9 +25,9 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
+    app.UseResponseCompression();
 }
 
-app.UseResponseCompression();
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 
