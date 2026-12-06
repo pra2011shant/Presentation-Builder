@@ -1,0 +1,20 @@
+# Build outputs
+bin/
+obj/
+out/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# User uploads (runtime generated)
+PresentationBuilder/wwwroot/uploads/
+
+# OS / Logs
+.DS_Store
+Thumbs.db
+*.log
