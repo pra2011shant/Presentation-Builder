@@ -1,0 +1,82 @@
+@using PresentationBuilder.Models
+@{
+    ViewData["Title"] = "Web Presentation Player";
+    var activeId = (int)(ViewBag.ActivePresentationId ?? 1);
+    var presentations = ViewBag.Presentations as List<PresentationSummaryDto> ?? new List<PresentationSummaryDto>();
+}
+
+<div id="watchShell" class="watch-shell" data-presentation-id="@activeId">
+    <header class="watch-topbar">
+        <div class="watch-top-left">
+            <span class="watch-live-pill">WEB PRESENTATION</span>
+            <h1 id="watchTitle" class="watch-title">Loading presentation...</h1>
+            <select id="watchDeckSwitcher" class="watch-select" aria-label="Choose presentation to play">
+                @foreach (var p in presentations)
+                {
+                    <option value="@p.PresentationId" selected="@(p.PresentationId == activeId ? "selected" : null)">@p.Title</option>
+                }
+            </select>
+        </div>
+
+        <div class="watch-top-actions">
+            <button id="watchAutoPlayBtn" type="button" class="watch-btn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polygon points="10 8 16 12 10 16 10 8"></polygon>
+                </svg>
+                <span id="watchAutoPlayLabel">Auto-Play: Off</span>
+            </button>
+
+            <button id="watchCopyLinkBtn" type="button" class="watch-btn" title="Copy Web Link">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+                <span>Share Link</span>
+            </button>
+
+            <button id="watchFullscreenBtn" type="button" class="watch-btn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+                </svg>
+                <span>Fullscreen</span>
+            </button>
+
+            <a href="/Home/Editor/@activeId" class="watch-btn watch-btn-accent">Edit in Studio</a>
+        </div>
+    </header>
+
+    <main id="watchStageArea" class="watch-stage-area">
+        <button id="watchSidePrev" type="button" class="watch-nav-arrow watch-arrow-left" title="Previous Slide">&#8249;</button>
+
+        <div id="watchViewport" class="watch-viewport">
+            <div id="watchFrame" class="watch-frame">
+                <div id="watchCanvas" class="watch-canvas"></div>
+            </div>
+        </div>
+
+        <button id="watchSideNext" type="button" class="watch-nav-arrow watch-arrow-right" title="Next Slide">&#8250;</button>
+    </main>
+
+    <footer class="watch-bottom-bar">
+        <div class="watch-progress-track">
+            <div id="watchProgressFill" class="watch-progress-fill"></div>
+        </div>
+        <div class="watch-controls-row">
+            <div class="watch-pager">
+                <button id="watchPrevBtn" type="button" class="watch-btn">Previous</button>
+                <span id="watchCounter" class="watch-counter">1 / 1</span>
+                <button id="watchNextBtn" type="button" class="watch-btn">Next</button>
+            </div>
+            <div id="watchSlideDots" class="watch-slide-dots"></div>
+            <div class="watch-export-links">
+                <a href="/api/presentations/@activeId/export/pptx" class="watch-mini-link">PPTX</a>
+                <a href="/api/presentations/@activeId/export/pdf" class="watch-mini-link">PDF</a>
+            </div>
+        </div>
+    </footer>
+</div>
+
+@section Scripts {
+    <script src="~/js/watch.js" asp-append-version="true"></script>
+}

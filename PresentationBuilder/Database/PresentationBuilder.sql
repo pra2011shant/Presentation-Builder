@@ -96,11 +96,42 @@ BEGIN
         p.Description,
         p.CreatedAt,
         p.UpdatedAt,
-        COUNT(s.SlideId) AS SlideCount
+        (SELECT COUNT(1) FROM dbo.Slides s WHERE s.PresentationId = p.PresentationId) AS SlideCount,
+        (SELECT COUNT(1)
+         FROM dbo.SlideElements e
+         INNER JOIN dbo.Slides s ON s.SlideId = e.SlideId
+         WHERE s.PresentationId = p.PresentationId) AS ElementCount,
+        ISNULL((SELECT TOP 1 s.BackgroundColor
+                FROM dbo.Slides s
+                WHERE s.PresentationId = p.PresentationId
+                ORDER BY s.SlideOrder ASC, s.SlideId ASC), N'#ffffff') AS FirstSlideBgColor
     FROM dbo.Presentations p
-    LEFT JOIN dbo.Slides s ON s.PresentationId = p.PresentationId
-    GROUP BY p.PresentationId, p.Title, p.Description, p.CreatedAt, p.UpdatedAt
     ORDER BY p.UpdatedAt DESC, p.PresentationId DESC;
+
+    ;WITH FirstSlides AS
+    (
+        SELECT
+            PresentationId,
+            SlideId,
+            ROW_NUMBER() OVER (PARTITION BY PresentationId ORDER BY SlideOrder ASC, SlideId ASC) AS rn
+        FROM dbo.Slides
+    )
+    SELECT
+        fs.PresentationId,
+        e.ElementId,
+        e.SlideId,
+        e.ElementType,
+        e.Content,
+        e.PosX,
+        e.PosY,
+        e.Width,
+        e.Height,
+        e.ZIndex,
+        e.StyleJson
+    FROM FirstSlides fs
+    INNER JOIN dbo.SlideElements e ON e.SlideId = fs.SlideId
+    WHERE fs.rn = 1
+    ORDER BY fs.PresentationId, e.ZIndex ASC, e.ElementId ASC;
 END
 GO
 

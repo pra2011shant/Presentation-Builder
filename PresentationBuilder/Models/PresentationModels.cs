@@ -8,6 +8,9 @@ public class PresentationSummaryDto
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public int SlideCount { get; set; }
+    public int ElementCount { get; set; }
+    public string FirstSlideBgColor { get; set; } = "#ffffff";
+    public List<SlideElementDto> PreviewElements { get; set; } = new();
 }
 
 public class PresentationDetailDto

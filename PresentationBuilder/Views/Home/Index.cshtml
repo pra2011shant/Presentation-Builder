@@ -1,336 +1,123 @@
+@using System.Text.Json
 @using PresentationBuilder.Models
+@model List<PresentationSummaryDto>
 @{
-    ViewData["Title"] = "Presentation Builder";
-    var activeId = (int)(ViewBag.ActivePresentationId ?? 1);
-    var presentations = ViewBag.Presentations as List<PresentationSummaryDto> ?? new List<PresentationSummaryDto>();
+    ViewData["Title"] = "Dashboard";
+    var totalDecks = Model.Count;
+    var totalSlides = Model.Sum(p => p.SlideCount);
+    var totalElements = Model.Sum(p => p.ElementCount);
+    var latestDeck = Model.FirstOrDefault();
+    var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 }
 
-<div id="appShell" class="app-shell" data-presentation-id="@activeId">
-    <!-- 1. TOP TOOLBAR (RIBBON) -->
-    <header class="top-ribbon">
-        <div class="ribbon-left">
-            <div class="brand-badge" title="Presentation Builder">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="3" width="20" height="14" rx="2"></rect>
-                    <path d="M8 21h8"></path>
-                    <path d="M12 17v4"></path>
-                </svg>
-            </div>
-            <input id="presentationTitleInput" class="deck-title-input" type="text" value="Loading..." aria-label="Presentation title" />
-            <div class="deck-switcher-wrap">
-                <select id="deckSwitcher" class="deck-switcher" aria-label="Switch presentation">
-                    @foreach (var p in presentations)
-                    {
-                        <option value="@p.PresentationId" selected="@(p.PresentationId == activeId ? "selected" : null)">@p.Title</option>
-                    }
-                </select>
-                <button id="btnNewDeck" class="icon-chip-btn" type="button" title="New Presentation">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                        <path d="M12 5v14M5 12h14"></path>
-                    </svg>
-                </button>
-            </div>
-            <span id="saveStatus" class="save-status">Saved</span>
+<main class="dash-page">
+    <section class="dash-hero">
+        <div class="dash-hero-text">
+            <span class="dash-eyebrow">Presentation Workspace</span>
+            <h1 class="dash-title">Build, Manage &amp; Present Decks on the Web</h1>
+            <p class="dash-subtitle">Create 16:9 interactive slides, manage your decks in SQL Server, export to PPTX / PDF / JSON, and play them directly as a live web showcase.</p>
         </div>
-
-        <nav class="ribbon-center" aria-label="Slide tools">
-            <button id="btnAddText" class="ribbon-btn" type="button" title="Add Text Box">
+        <div class="dash-hero-actions">
+            <button id="dashNewDeckBtn" type="button" class="present-btn dash-btn-lg">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                    <path d="M12 5v14M5 12h14"></path>
+                </svg>
+                <span>Create Presentation</span>
+            </button>
+            <button id="dashImportBtn" type="button" class="ribbon-btn dash-btn-lg">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M4 7V4h16v3"></path>
-                    <path d="M9 20h6"></path>
-                    <path d="M12 4v16"></path>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
                 </svg>
-                <span>Add Text</span>
+                <span>Import JSON</span>
             </button>
-
-            <button id="btnAddImage" class="ribbon-btn" type="button" title="Add Image">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <path d="M21 15l-5-5L5 21"></path>
-                </svg>
-                <span>Add Image</span>
-            </button>
-
-            <button id="btnAddVideo" class="ribbon-btn" type="button" title="Add Video">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="2" y="5" width="14" height="14" rx="2"></rect>
-                    <path d="M16 10l6-3v10l-6-3z"></path>
-                </svg>
-                <span>Add Video</span>
-            </button>
-
-            <div class="ribbon-divider"></div>
-
-            <label class="ribbon-btn bg-picker-label" for="slideBgPicker" title="Slide Background Color">
-                <span id="bgSwatch" class="bg-swatch"></span>
-                <span>Background</span>
-                <input id="slideBgPicker" type="color" value="#ffffff" />
-            </label>
-
-            <select id="slideTransitionSelect" class="ribbon-select" title="Slide Transition Effect" aria-label="Slide transition">
-                <option value="fade">Transition: Fade</option>
-                <option value="slide">Transition: Slide</option>
-                <option value="zoom">Transition: Zoom</option>
-                <option value="none">Transition: None</option>
-            </select>
-
-            <div class="ribbon-divider"></div>
-
-            <button id="btnUndo" class="ribbon-btn ribbon-icon-only" type="button" title="Undo (Ctrl+Z)" disabled>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M9 14L4 9l5-5"></path>
-                    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path>
-                </svg>
-                <span>Undo</span>
-            </button>
-
-            <button id="btnRedo" class="ribbon-btn ribbon-icon-only" type="button" title="Redo (Ctrl+Y)" disabled>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M15 14l5-5-5-5"></path>
-                    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"></path>
-                </svg>
-                <span>Redo</span>
-            </button>
-        </nav>
-
-        <div class="ribbon-right">
-            <div class="export-dropdown">
-                <button id="btnExportMenu" class="ribbon-btn" type="button" title="Save or Export Presentation">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                        <polyline points="7 10 12 15 17 10"></polyline>
-                        <line x1="12" y1="15" x2="12" y2="3"></line>
-                    </svg>
-                    <span>Export</span>
-                </button>
-                <div id="exportMenu" class="dropdown-menu hidden">
-                    <button id="btnExportJson" type="button" class="dropdown-item">Save Project (.json)</button>
-                    <button id="btnImportJson" type="button" class="dropdown-item">Open Project (.json)</button>
-                    <div class="dropdown-sep"></div>
-                    <button id="btnExportPdf" type="button" class="dropdown-item">Download PDF (.pdf)</button>
-                    <button id="btnExportPptx" type="button" class="dropdown-item">Download PowerPoint (.pptx)</button>
-                </div>
-                <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
-            </div>
-
-            <button id="btnPresent" class="present-btn" type="button" title="Present Full Screen">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M8 5v14l11-7z"></path>
-                </svg>
-                <span>Present</span>
-            </button>
+            <input id="dashImportInput" type="file" accept=".json,application/json" class="hidden" />
         </div>
-    </header>
+    </section>
 
-    <!-- MAIN WORKSPACE BODY -->
-    <div class="workspace-body">
-        <!-- 2. LEFT SIDEBAR (SLIDE THUMBNAILS) -->
-        <aside class="left-sidebar" aria-label="Slide Thumbnails">
-            <div class="sidebar-header">
-                <span class="sidebar-title">Slides</span>
-                <button id="btnAddSlide" class="add-slide-btn" type="button" title="Add New Slide">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-                        <path d="M12 5v14M5 12h14"></path>
-                    </svg>
-                </button>
-            </div>
-            <div id="thumbnailsList" class="thumbnails-list"></div>
-        </aside>
-
-        <!-- 3. CENTER STAGE (MAIN 16:9 CANVAS) -->
-        <main id="centerStage" class="center-stage">
-            <div id="canvasViewport" class="canvas-viewport">
-                <div id="slideStage" class="slide-stage">
-                    <div id="slideCanvas" class="slide-canvas" tabindex="0"></div>
-                    <div id="smartGuidesLayer" class="smart-guides-layer"></div>
-                    <div id="canvasDropOverlay" class="canvas-drop-overlay hidden">
-                        <span>Drop Image or Video to Add to Slide</span>
-                    </div>
-                </div>
-            </div>
-            <div class="stage-footer">
-                <span id="slideIndicator">Slide 1 of 1</span>
-                <span class="stage-hint">Click text to type • Drag to move with smart guides • Drag top handle to rotate • Drop files onto canvas</span>
-            </div>
-        </main>
-
-        <!-- 4. RIGHT PANEL (CONTEXT PROPERTIES - VISIBLE ONLY WHEN ELEMENT SELECTED) -->
-        <aside id="rightPanel" class="right-panel hidden" aria-label="Element Properties">
-            <div class="panel-header">
-                <span id="propPanelTitle" class="panel-title">Properties</span>
-                <button id="btnCloseProps" class="panel-close-btn" type="button" title="Deselect">&times;</button>
-            </div>
-
-            <div class="panel-body">
-                <!-- Text-only controls -->
-                <div id="textPropsGroup" class="prop-section hidden">
-                    <div class="prop-group">
-                        <label class="prop-label" for="propFontFamily">Font Family</label>
-                        <select id="propFontFamily" class="prop-input">
-                            <option value="Inter, Segoe UI, sans-serif">Inter (Modern Sans)</option>
-                            <option value="Playfair Display, Georgia, serif">Playfair Display (Serif)</option>
-                            <option value="Roboto Mono, Consolas, monospace">Roboto Mono (Monospace)</option>
-                            <option value="Segoe UI, Arial, sans-serif">Segoe UI</option>
-                        </select>
-                    </div>
-
-                    <div class="prop-row">
-                        <div class="prop-group">
-                            <label class="prop-label" for="propFontSize">Font Size</label>
-                            <input id="propFontSize" class="prop-input" type="number" min="10" max="140" step="1" />
-                        </div>
-                        <div class="prop-group">
-                            <label class="prop-label" for="propTextColor">Text Color</label>
-                            <input id="propTextColor" class="prop-color" type="color" />
-                        </div>
-                    </div>
-
-                    <div class="prop-group">
-                        <label class="prop-label">Style &amp; Alignment</label>
-                        <div class="segmented-bar">
-                            <button id="propBoldBtn" type="button" class="seg-btn" title="Bold"><strong>B</strong></button>
-                            <button id="propItalicBtn" type="button" class="seg-btn" title="Italic"><em>I</em></button>
-                            <button data-align="left" type="button" class="seg-btn align-btn" title="Align Left">L</button>
-                            <button data-align="center" type="button" class="seg-btn align-btn" title="Align Center">C</button>
-                            <button data-align="right" type="button" class="seg-btn align-btn" title="Align Right">R</button>
-                        </div>
-                    </div>
-
-                    <div class="prop-group">
-                        <label class="prop-label" for="propBoxBg">Fill Color</label>
-                        <div class="inline-color-wrap">
-                            <input id="propBoxBg" class="prop-color" type="color" />
-                            <button id="btnTransparentBg" type="button" class="mini-clear-btn" title="Transparent">Clear</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Image/Video source controls -->
-                <div id="mediaPropsGroup" class="prop-section hidden">
-                    <div class="prop-group">
-                        <label class="prop-label" for="propMediaUrl">Source URL</label>
-                        <input id="propMediaUrl" class="prop-input" type="text" placeholder="https://..." />
-                    </div>
-                    <div class="prop-group">
-                        <label class="prop-label" for="propMediaUpload">Or Upload File</label>
-                        <input id="propMediaUpload" class="prop-file" type="file" />
-                    </div>
-                    <div id="imageFitGroup" class="prop-group hidden">
-                        <label class="prop-label" for="propObjectFit">Image Fit</label>
-                        <select id="propObjectFit" class="prop-input">
-                            <option value="cover">Cover (Fill Box)</option>
-                            <option value="contain">Contain (Fit Inside)</option>
-                        </select>
-                    </div>
-                    <div id="videoPlayGroup" class="prop-group hidden">
-                        <label class="prop-label" for="propVideoPlayMode">Video Playback</label>
-                        <select id="propVideoPlayMode" class="prop-input">
-                            <option value="click">Click to Play</option>
-                            <option value="auto">Auto-Play (Slideshow)</option>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Common visual effects -->
-                <div class="prop-section">
-                    <div class="prop-row">
-                        <div class="prop-group">
-                            <label class="prop-label" for="propRotation">Rotate (deg)</label>
-                            <input id="propRotation" class="prop-input" type="number" min="-360" max="360" step="1" />
-                        </div>
-                        <div class="prop-group">
-                            <label class="prop-label" for="propRadius">Radius</label>
-                            <input id="propRadius" class="prop-input" type="number" min="0" max="120" step="2" />
-                        </div>
-                    </div>
-
-                    <div class="prop-row">
-                        <div class="prop-group">
-                            <label class="prop-label" for="propOpacity">Opacity</label>
-                            <input id="propOpacity" class="prop-input" type="range" min="0.1" max="1" step="0.05" />
-                        </div>
-                        <div class="prop-group">
-                            <label class="prop-label" for="propShadow">Shadow</label>
-                            <select id="propShadow" class="prop-input">
-                                <option value="none">None</option>
-                                <option value="sm">Soft</option>
-                                <option value="md">Medium</option>
-                                <option value="lg">Strong</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="prop-group">
-                        <label class="prop-label" for="propAnimation">Element Animation</label>
-                        <select id="propAnimation" class="prop-input">
-                            <option value="none">None</option>
-                            <option value="fadeIn">Fade In</option>
-                            <option value="slideUp">Slide Up</option>
-                            <option value="slideLeft">Slide Left</option>
-                            <option value="zoomIn">Zoom In</option>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Layering & Delete -->
-                <div class="prop-section prop-actions">
-                    <div class="prop-row">
-                        <button id="btnBringFront" type="button" class="secondary-btn">Bring Forward</button>
-                        <button id="btnSendBack" type="button" class="secondary-btn">Send Back</button>
-                    </div>
-                    <button id="btnDeleteElement" type="button" class="danger-btn">Delete Element</button>
-                </div>
-            </div>
-        </aside>
-    </div>
-</div>
-
-<!-- LIGHTWEIGHT MEDIA INSERT MODAL -->
-<div id="mediaModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-        <div class="modal-head">
-            <h3 id="mediaModalTitle">Add Media</h3>
-            <button id="btnCloseMediaModal" class="panel-close-btn" type="button">&times;</button>
+    <section class="dash-stats" aria-label="Workspace overview">
+        <div class="stat-card">
+            <span class="stat-label">Total Presentations</span>
+            <strong class="stat-value">@totalDecks</strong>
+            <span class="stat-meta">Stored in SQL Server</span>
         </div>
-        <div class="modal-body">
-            <div class="prop-group">
-                <label class="prop-label" for="modalMediaUrl">Paste Image / Video / YouTube URL</label>
-                <input id="modalMediaUrl" class="prop-input" type="text" placeholder="https://example.com/..." />
-            </div>
-            <div class="modal-or"><span>OR</span></div>
-            <div class="prop-group">
-                <label class="prop-label" for="modalMediaFile">Upload from Computer</label>
-                <input id="modalMediaFile" class="prop-file" type="file" />
-            </div>
-            <div id="modalVideoModeGroup" class="prop-group hidden">
-                <label class="prop-label" for="modalVideoPlayMode">Video Playback</label>
-                <select id="modalVideoPlayMode" class="prop-input">
-                    <option value="click">Click to Play</option>
-                    <option value="auto">Auto-Play (Slideshow)</option>
-                </select>
+        <div class="stat-card">
+            <span class="stat-label">Total Slides</span>
+            <strong class="stat-value">@totalSlides</strong>
+            <span class="stat-meta">16:9 Widescreen Decks</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Slide Elements</span>
+            <strong class="stat-value">@totalElements</strong>
+            <span class="stat-meta">Text, Images &amp; Videos</span>
+        </div>
+        <div class="stat-card stat-card-highlight">
+            <span class="stat-label">Latest Presentation</span>
+            <strong class="stat-value stat-value-sm">@(latestDeck?.Title ?? "None")</strong>
+            <div class="stat-quick-links">
+                @if (latestDeck is not null)
+                {
+                    <a href="/Home/Watch/@latestDeck.PresentationId" class="stat-pill-play">Play Web View</a>
+                    <a href="/Home/Editor/@latestDeck.PresentationId" class="stat-pill-edit">Open Studio</a>
+                }
             </div>
         </div>
-        <div class="modal-foot">
-            <button id="btnCancelMedia" type="button" class="secondary-btn">Cancel</button>
-            <button id="btnConfirmMedia" type="button" class="present-btn">Insert</button>
-        </div>
-    </div>
-</div>
+    </section>
 
-<!-- FULL-SCREEN PRESENTATION OVERLAY -->
-<div id="presentOverlay" class="present-overlay hidden">
-    <div id="presentStageWrap" class="present-stage-wrap">
-        <div id="presentCanvas" class="present-canvas"></div>
-    </div>
-    <div class="present-controls">
-        <button id="btnPresentPrev" type="button" title="Previous Slide">&#8592;</button>
-        <span id="presentCounter">1 / 1</span>
-        <button id="btnPresentNext" type="button" title="Next Slide">&#8594;</button>
-        <button id="btnExitPresent" type="button" title="Exit (Esc)">Exit</button>
-    </div>
-</div>
+    <section class="dash-toolbar">
+        <h2 class="dash-section-title">All Presentations</h2>
+        <div class="dash-search-wrap">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="M21 21l-4.35-4.35"></path>
+            </svg>
+            <input id="dashSearchInput" type="search" class="dash-search-input" placeholder="Search presentations..." aria-label="Search presentations" />
+        </div>
+    </section>
+
+    <section id="dashCardsGrid" class="dash-grid">
+        @foreach (var deck in Model)
+        {
+            var previewJson = JsonSerializer.Serialize(deck.PreviewElements, jsonOptions);
+            <article class="deck-card" data-title="@deck.Title.ToLowerInvariant()" data-id="@deck.PresentationId">
+                <a href="/Home/Watch/@deck.PresentationId" class="deck-preview-link" title="Play @deck.Title in Web Player">
+                    <div class="deck-preview-stage" style="background-color: @deck.FirstSlideBgColor;" data-preview-elements="@previewJson">
+                        <div class="deck-preview-canvas" style="background-color: @deck.FirstSlideBgColor;"></div>
+                        <span class="deck-play-badge">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
+                            Play
+                        </span>
+                    </div>
+                </a>
+
+                <div class="deck-card-body">
+                    <div class="deck-card-top">
+                        <h3 class="deck-card-title">@deck.Title</h3>
+                        <span class="deck-badge">@deck.SlideCount @(deck.SlideCount == 1 ? "slide" : "slides")</span>
+                    </div>
+                    <p class="deck-card-desc">@(string.IsNullOrWhiteSpace(deck.Description) ? "Interactive 16:9 web presentation" : deck.Description)</p>
+                    <div class="deck-card-meta">
+                        <span>@deck.ElementCount elements</span>
+                        <span>Updated @deck.UpdatedAt.ToLocalTime().ToString("MMM dd, HH:mm")</span>
+                    </div>
+                </div>
+
+                <div class="deck-card-footer">
+                    <a href="/Home/Watch/@deck.PresentationId" class="card-btn card-btn-play">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg>
+                        Play
+                    </a>
+                    <a href="/Home/Editor/@deck.PresentationId" class="card-btn card-btn-edit">Edit</a>
+                    <a href="/api/presentations/@deck.PresentationId/export/pptx" class="card-btn" title="Download PPTX">PPTX</a>
+                    <a href="/api/presentations/@deck.PresentationId/export/pdf" class="card-btn" title="Download PDF">PDF</a>
+                    <button type="button" class="card-btn card-btn-del" data-delete-id="@deck.PresentationId" title="Delete">&times;</button>
+                </div>
+            </article>
+        }
+    </section>
+</main>
 
 @section Scripts {
-    <script src="~/js/editor.js" asp-append-version="true"></script>
+    <script src="~/js/dashboard.js" asp-append-version="true"></script>
 }

@@ -1061,14 +1061,14 @@
     });
 
     elDeckSwitcher.addEventListener('change', () => {
-        window.location.href = `/?id=${elDeckSwitcher.value}`;
+        window.location.href = `/Home/Editor/${elDeckSwitcher.value}`;
     });
 
     document.getElementById('btnNewDeck').addEventListener('click', async () => {
         const title = prompt('New presentation title:', 'New Presentation');
         if (!title) return;
         const created = await api('/api/presentations', 'POST', { title });
-        window.location.href = `/?id=${created.presentationId}`;
+        window.location.href = `/Home/Editor/${created.presentationId}`;
     });
 
     document.getElementById('btnAddSlide').addEventListener('click', async () => {
@@ -1197,7 +1197,7 @@
             const parsed = JSON.parse(text);
             setSaveStatus('Importing...');
             const res = await api('/api/presentations/import', 'POST', parsed);
-            window.location.href = `/?id=${res.presentationId}`;
+            window.location.href = `/Home/Editor/${res.presentationId}`;
         } catch (err) {
             console.error(err);
             alert('Invalid presentation JSON file.');

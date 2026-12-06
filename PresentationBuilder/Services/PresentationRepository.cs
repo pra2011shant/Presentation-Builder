@@ -25,6 +25,8 @@ public class PresentationRepository
     public async Task<List<PresentationSummaryDto>> GetAllPresentationsAsync()
     {
         var list = new List<PresentationSummaryDto>();
+        var map = new Dictionary<int, PresentationSummaryDto>();
+
         await using var conn = CreateConnection();
         await using var cmd = new SqlCommand("dbo.sp_GetAllPresentations", conn)
         {
@@ -35,7 +37,7 @@ public class PresentationRepository
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
-            list.Add(new PresentationSummaryDto
+            var dto = new PresentationSummaryDto
             {
                 PresentationId = reader.GetInt32(reader.GetOrdinal("PresentationId")),
                 Title = reader.GetString(reader.GetOrdinal("Title")),
@@ -44,8 +46,26 @@ public class PresentationRepository
                     : reader.GetString(reader.GetOrdinal("Description")),
                 CreatedAt = reader.GetDateTime(reader.GetOrdinal("CreatedAt")),
                 UpdatedAt = reader.GetDateTime(reader.GetOrdinal("UpdatedAt")),
-                SlideCount = reader.GetInt32(reader.GetOrdinal("SlideCount"))
-            });
+                SlideCount = reader.GetInt32(reader.GetOrdinal("SlideCount")),
+                ElementCount = reader.GetInt32(reader.GetOrdinal("ElementCount")),
+                FirstSlideBgColor = reader.IsDBNull(reader.GetOrdinal("FirstSlideBgColor"))
+                    ? "#ffffff"
+                    : reader.GetString(reader.GetOrdinal("FirstSlideBgColor"))
+            };
+            list.Add(dto);
+            map[dto.PresentationId] = dto;
+        }
+
+        if (await reader.NextResultAsync())
+        {
+            while (await reader.ReadAsync())
+            {
+                var presId = reader.GetInt32(reader.GetOrdinal("PresentationId"));
+                if (map.TryGetValue(presId, out var dto))
+                {
+                    dto.PreviewElements.Add(ReadSlideElement(reader));
+                }
+            }
         }
 
         return list;
