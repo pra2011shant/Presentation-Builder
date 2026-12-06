@@ -1,3 +1,4 @@
+@using System.Security.Claims
 @using PresentationBuilder.Models
 <!DOCTYPE html>
 <html lang="en">
@@ -16,6 +17,8 @@
         var activeNav = (string)(ViewBag.ActiveNav ?? "dashboard");
         var navDeckId = (int?)ViewBag.ActivePresentationId;
         var menus = ViewBag.AppMenus as List<AppMenuDto> ?? new List<AppMenuDto>();
+        var currentUser = User.Identity?.Name ?? "Guest";
+        var currentRole = User.FindFirstValue(ClaimTypes.Role) ?? "User";
     }
     <header class="master-nav">
         <div class="master-nav-left">
@@ -33,7 +36,8 @@
             <nav class="master-menu" aria-label="Main navigation">
                 @foreach (var menu in menus)
                 {
-                    var href = menu.RoutePath == "/" || !navDeckId.HasValue
+                    var needsId = menu.RoutePath.StartsWith("/Home/", StringComparison.OrdinalIgnoreCase);
+                    var href = !needsId || !navDeckId.HasValue
                         ? menu.RoutePath
                         : $"{menu.RoutePath}/{navDeckId.Value}";
                     var isActive = activeNav == menu.MenuKey ? "active" : "";
@@ -56,6 +60,12 @@
                                 <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
                             </svg>
                         }
+                        else if (menu.IconName == "shield")
+                        {
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            </svg>
+                        }
                         else
                         {
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
@@ -75,6 +85,16 @@
                 </svg>
                 <span>New Presentation</span>
             </button>
+
+            <span class="master-user-pill">
+                <span>@currentUser</span>
+                <span class="master-role-tag">@currentRole</span>
+            </span>
+
+            <form method="post" asp-action="Logout" asp-controller="Account" style="margin:0;">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="master-logout-btn" title="Sign Out">Logout</button>
+            </form>
         </div>
     </header>
 

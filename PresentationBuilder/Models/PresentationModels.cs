@@ -9,6 +9,63 @@ public class AppMenuDto
     public string IconName { get; set; } = "grid";
     public int DisplayOrder { get; set; }
     public bool IsPlayButton { get; set; }
+    public string? RequiredRole { get; set; }
+}
+
+public class UserSessionDto
+{
+    public int UserId { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Role { get; set; } = "User";
+}
+
+public class LoginViewModel
+{
+    public string Username { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public string? ReturnUrl { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public class AdminDashboardDto
+{
+    public List<AdminPresentationItemDto> Presentations { get; set; } = new();
+    public List<AdminDeletedSlideDto> DeletedSlides { get; set; } = new();
+    public List<AdminUserDto> Users { get; set; } = new();
+}
+
+public class AdminPresentationItemDto
+{
+    public int PresentationId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public bool IsDeleted { get; set; }
+    public int SlideCount { get; set; }
+    public int DeletedSlideCount { get; set; }
+    public int ElementCount { get; set; }
+}
+
+public class AdminDeletedSlideDto
+{
+    public int SlideId { get; set; }
+    public int PresentationId { get; set; }
+    public string PresentationTitle { get; set; } = string.Empty;
+    public string? SlideTitle { get; set; }
+    public string BackgroundColor { get; set; } = "#ffffff";
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class AdminUserDto
+{
+    public int UserId { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Role { get; set; } = "User";
+    public bool IsActive { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public class EditorOptionDto

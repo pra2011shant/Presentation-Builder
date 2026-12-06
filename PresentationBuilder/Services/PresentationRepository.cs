@@ -64,14 +64,29 @@ public class PresentationRepository
         return await reader.ReadAsync() ? map(reader) : null;
     }
 
-    public Task<List<AppMenuDto>> GetAppMenusAsync() =>
-        _cache.GetOrCreateAsync("app_menus_v1", async entry =>
+    public Task<UserSessionDto?> AuthenticateUserAsync(string username, string passwordHash, string? ipAddress) =>
+        ExecuteSingleReaderSpAsync("dbo.sp_AuthenticateUser", p =>
+        {
+            p.AddWithValue("@Username", username);
+            p.AddWithValue("@PasswordHash", passwordHash);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+        }, r => new UserSessionDto
+        {
+            UserId = r.GetInt32(r.GetOrdinal("UserId")),
+            Username = r.GetString(r.GetOrdinal("Username")),
+            FullName = r.GetString(r.GetOrdinal("FullName")),
+            Role = r.GetString(r.GetOrdinal("Role"))
+        });
+
+    public Task<List<AppMenuDto>> GetAppMenusAsync(string? role) =>
+        _cache.GetOrCreateAsync($"app_menus_v2_{role ?? "User"}", async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
             var menus = new List<AppMenuDto>();
 
             await using var conn = CreateConnection();
-            await using var cmd = CreateSpCommand(conn, "dbo.sp_GetAppMenus");
+            await using var cmd = CreateSpCommand(conn, "dbo.sp_GetAppMenus",
+                p => p.AddWithValue("@Role", (object?)role ?? DBNull.Value));
             await conn.OpenAsync();
             await using var reader = await cmd.ExecuteReaderAsync();
 
@@ -82,6 +97,7 @@ public class PresentationRepository
             var oIcon = reader.GetOrdinal("IconName");
             var oOrder = reader.GetOrdinal("DisplayOrder");
             var oPlay = reader.GetOrdinal("IsPlayButton");
+            var oRole = reader.GetOrdinal("RequiredRole");
 
             while (await reader.ReadAsync())
             {
@@ -93,14 +109,15 @@ public class PresentationRepository
                     RoutePath = reader.GetString(oRoute),
                     IconName = reader.GetString(oIcon),
                     DisplayOrder = reader.GetInt32(oOrder),
-                    IsPlayButton = reader.GetBoolean(oPlay)
+                    IsPlayButton = reader.GetBoolean(oPlay),
+                    RequiredRole = reader.IsDBNull(oRole) ? null : reader.GetString(oRole)
                 });
             }
             return menus;
         })!;
 
     public Task<List<EditorOptionDto>> GetEditorOptionsAsync() =>
-        _cache.GetOrCreateAsync("editor_options_v1", async entry =>
+        _cache.GetOrCreateAsync("editor_options_v2", async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
             var options = new List<EditorOptionDto>();
@@ -186,18 +203,107 @@ public class PresentationRepository
         return list;
     }
 
-    public Task<int> CreatePresentationAsync(string title, string? description) =>
+    public async Task<AdminDashboardDto> GetAdminDashboardDataAsync()
+    {
+        var result = new AdminDashboardDto();
+
+        await using var conn = CreateConnection();
+        await using var cmd = CreateSpCommand(conn, "dbo.sp_GetAdminDashboardData");
+        await conn.OpenAsync();
+        await using var reader = await cmd.ExecuteReaderAsync();
+
+        var oId = reader.GetOrdinal("PresentationId");
+        var oTitle = reader.GetOrdinal("Title");
+        var oDesc = reader.GetOrdinal("Description");
+        var oCreated = reader.GetOrdinal("CreatedAt");
+        var oUpdated = reader.GetOrdinal("UpdatedAt");
+        var oDel = reader.GetOrdinal("IsDeleted");
+        var oSc = reader.GetOrdinal("SlideCount");
+        var oDsc = reader.GetOrdinal("DeletedSlideCount");
+        var oEc = reader.GetOrdinal("ElementCount");
+
+        while (await reader.ReadAsync())
+        {
+            result.Presentations.Add(new AdminPresentationItemDto
+            {
+                PresentationId = reader.GetInt32(oId),
+                Title = reader.GetString(oTitle),
+                Description = reader.IsDBNull(oDesc) ? null : reader.GetString(oDesc),
+                CreatedAt = reader.GetDateTime(oCreated),
+                UpdatedAt = reader.GetDateTime(oUpdated),
+                IsDeleted = reader.GetBoolean(oDel),
+                SlideCount = reader.GetInt32(oSc),
+                DeletedSlideCount = reader.GetInt32(oDsc),
+                ElementCount = reader.GetInt32(oEc)
+            });
+        }
+
+        if (await reader.NextResultAsync())
+        {
+            var oSlideId = reader.GetOrdinal("SlideId");
+            var oPresId = reader.GetOrdinal("PresentationId");
+            var oPresTitle = reader.GetOrdinal("PresentationTitle");
+            var oSlideTitle = reader.GetOrdinal("SlideTitle");
+            var oBg = reader.GetOrdinal("BackgroundColor");
+            var oUpd = reader.GetOrdinal("UpdatedAt");
+
+            while (await reader.ReadAsync())
+            {
+                result.DeletedSlides.Add(new AdminDeletedSlideDto
+                {
+                    SlideId = reader.GetInt32(oSlideId),
+                    PresentationId = reader.GetInt32(oPresId),
+                    PresentationTitle = reader.GetString(oPresTitle),
+                    SlideTitle = reader.IsDBNull(oSlideTitle) ? null : reader.GetString(oSlideTitle),
+                    BackgroundColor = reader.GetString(oBg),
+                    UpdatedAt = reader.GetDateTime(oUpd)
+                });
+            }
+        }
+
+        if (await reader.NextResultAsync())
+        {
+            var oUid = reader.GetOrdinal("UserId");
+            var oUname = reader.GetOrdinal("Username");
+            var oFname = reader.GetOrdinal("FullName");
+            var oRole = reader.GetOrdinal("Role");
+            var oAct = reader.GetOrdinal("IsActive");
+            var oCr = reader.GetOrdinal("CreatedAt");
+
+            while (await reader.ReadAsync())
+            {
+                result.Users.Add(new AdminUserDto
+                {
+                    UserId = reader.GetInt32(oUid),
+                    Username = reader.GetString(oUname),
+                    FullName = reader.GetString(oFname),
+                    Role = reader.GetString(oRole),
+                    IsActive = reader.GetBoolean(oAct),
+                    CreatedAt = reader.GetDateTime(oCr)
+                });
+            }
+        }
+
+        return result;
+    }
+
+    public Task<int> CreatePresentationAsync(string title, string? description, string? ipAddress = null, string? username = null) =>
         ExecuteScalarIntSpAsync("dbo.sp_CreatePresentation", p =>
         {
             p.AddWithValue("@Title", title);
             p.AddWithValue("@Description", (object?)description ?? DBNull.Value);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
         });
 
-    public async Task<PresentationDetailDto?> GetPresentationByIdAsync(int presentationId)
+    public async Task<PresentationDetailDto?> GetPresentationByIdAsync(int presentationId, bool includeDeleted = false)
     {
         await using var conn = CreateConnection();
-        await using var cmd = CreateSpCommand(conn, "dbo.sp_GetPresentationById",
-            p => p.AddWithValue("@PresentationId", presentationId));
+        await using var cmd = CreateSpCommand(conn, "dbo.sp_GetPresentationById", p =>
+        {
+            p.AddWithValue("@PresentationId", presentationId);
+            p.AddWithValue("@IncludeDeleted", includeDeleted);
+        });
 
         await conn.OpenAsync();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -245,73 +351,115 @@ public class PresentationRepository
         return presentation;
     }
 
-    public Task UpdatePresentationTitleAsync(int presentationId, string title) =>
+    public Task UpdatePresentationTitleAsync(int presentationId, string title, string? ipAddress = null, string? username = null) =>
         ExecuteNonQuerySpAsync("dbo.sp_UpdatePresentationTitle", p =>
         {
             p.AddWithValue("@PresentationId", presentationId);
             p.AddWithValue("@Title", title);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
         });
 
-    public Task DeletePresentationAsync(int presentationId) =>
-        ExecuteNonQuerySpAsync("dbo.sp_DeletePresentation",
-            p => p.AddWithValue("@PresentationId", presentationId));
+    public Task DeletePresentationAsync(int presentationId, string? deletedBy = null, string? ipAddress = null, bool isPermanent = false) =>
+        ExecuteNonQuerySpAsync("dbo.sp_DeletePresentation", p =>
+        {
+            p.AddWithValue("@PresentationId", presentationId);
+            p.AddWithValue("@DeletedBy", (object?)deletedBy ?? DBNull.Value);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@IsPermanent", isPermanent);
+        });
 
-    public Task<SlideDto?> AddSlideAsync(int presentationId, string? title, string? backgroundColor) =>
+    public Task RestorePresentationAsync(int presentationId, string? restoredBy = null, string? ipAddress = null) =>
+        ExecuteNonQuerySpAsync("dbo.sp_RestorePresentation", p =>
+        {
+            p.AddWithValue("@PresentationId", presentationId);
+            p.AddWithValue("@RestoredBy", (object?)restoredBy ?? DBNull.Value);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+        });
+
+    public Task<SlideDto?> AddSlideAsync(int presentationId, string? title, string? backgroundColor, string? ipAddress = null, string? username = null) =>
         ExecuteSingleReaderSpAsync("dbo.sp_AddSlide", p =>
         {
             p.AddWithValue("@PresentationId", presentationId);
             p.AddWithValue("@Title", (object?)title ?? DBNull.Value);
             p.AddWithValue("@BackgroundColor", string.IsNullOrWhiteSpace(backgroundColor) ? "#ffffff" : backgroundColor);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
         }, r => ReadSlide(r, SlideOrdinals.From(r)));
 
-    public Task<SlideDto?> DuplicateSlideAsync(int slideId) =>
-        ExecuteSingleReaderSpAsync("dbo.sp_DuplicateSlide",
-            p => p.AddWithValue("@SlideId", slideId),
-            r => ReadSlide(r, SlideOrdinals.From(r)));
+    public Task<SlideDto?> DuplicateSlideAsync(int slideId, string? ipAddress = null, string? username = null) =>
+        ExecuteSingleReaderSpAsync("dbo.sp_DuplicateSlide", p =>
+        {
+            p.AddWithValue("@SlideId", slideId);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
+        }, r => ReadSlide(r, SlideOrdinals.From(r)));
 
-    public Task<SlideDto?> UpdateSlideAsync(int slideId, string? title, string backgroundColor, string transitionType) =>
+    public Task<SlideDto?> UpdateSlideAsync(int slideId, string? title, string backgroundColor, string transitionType, string? ipAddress = null, string? username = null) =>
         ExecuteSingleReaderSpAsync("dbo.sp_UpdateSlide", p =>
         {
             p.AddWithValue("@SlideId", slideId);
             p.AddWithValue("@Title", (object?)title ?? DBNull.Value);
             p.AddWithValue("@BackgroundColor", backgroundColor);
             p.AddWithValue("@TransitionType", transitionType);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
         }, r => ReadSlide(r, SlideOrdinals.From(r)));
 
-    public Task DeleteSlideAsync(int slideId) =>
-        ExecuteNonQuerySpAsync("dbo.sp_DeleteSlide",
-            p => p.AddWithValue("@SlideId", slideId));
+    public Task DeleteSlideAsync(int slideId, string? deletedBy = null, string? ipAddress = null, bool isPermanent = false) =>
+        ExecuteNonQuerySpAsync("dbo.sp_DeleteSlide", p =>
+        {
+            p.AddWithValue("@SlideId", slideId);
+            p.AddWithValue("@DeletedBy", (object?)deletedBy ?? DBNull.Value);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@IsPermanent", isPermanent);
+        });
 
-    public Task ReorderSlidesAsync(int presentationId, List<SlideOrderItem> items)
+    public Task RestoreSlideAsync(int slideId, string? restoredBy = null, string? ipAddress = null) =>
+        ExecuteNonQuerySpAsync("dbo.sp_RestoreSlide", p =>
+        {
+            p.AddWithValue("@SlideId", slideId);
+            p.AddWithValue("@RestoredBy", (object?)restoredBy ?? DBNull.Value);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+        });
+
+    public Task ReorderSlidesAsync(int presentationId, List<SlideOrderItem> items, string? ipAddress = null, string? username = null)
     {
         var json = JsonSerializer.Serialize(items, CamelJsonOptions);
         return ExecuteNonQuerySpAsync("dbo.sp_ReorderSlides", p =>
         {
             p.AddWithValue("@PresentationId", presentationId);
             p.AddWithValue("@SlideOrderJson", json);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
         });
     }
 
-    public Task<SlideElementDto?> AddSlideElementAsync(int slideId, SaveElementRequest req) =>
+    public Task<SlideElementDto?> AddSlideElementAsync(int slideId, SaveElementRequest req, string? ipAddress = null, string? username = null) =>
         ExecuteSingleReaderSpAsync("dbo.sp_AddSlideElement", p =>
         {
             p.AddWithValue("@SlideId", slideId);
             p.AddWithValue("@ElementType", req.ElementType);
-            AddElementCommonParams(p, req);
+            AddElementCommonParams(p, req, ipAddress, username);
         }, r => ReadSlideElement(r, ElementOrdinals.From(r)));
 
-    public Task<SlideElementDto?> UpdateSlideElementAsync(int elementId, SaveElementRequest req) =>
+    public Task<SlideElementDto?> UpdateSlideElementAsync(int elementId, SaveElementRequest req, string? ipAddress = null, string? username = null) =>
         ExecuteSingleReaderSpAsync("dbo.sp_UpdateSlideElement", p =>
         {
             p.AddWithValue("@ElementId", elementId);
-            AddElementCommonParams(p, req);
+            AddElementCommonParams(p, req, ipAddress, username);
         }, r => ReadSlideElement(r, ElementOrdinals.From(r)));
 
-    public Task DeleteSlideElementAsync(int elementId) =>
-        ExecuteNonQuerySpAsync("dbo.sp_DeleteSlideElement",
-            p => p.AddWithValue("@ElementId", elementId));
+    public Task DeleteSlideElementAsync(int elementId, string? deletedBy = null, string? ipAddress = null, bool isPermanent = false) =>
+        ExecuteNonQuerySpAsync("dbo.sp_DeleteSlideElement", p =>
+        {
+            p.AddWithValue("@ElementId", elementId);
+            p.AddWithValue("@DeletedBy", (object?)deletedBy ?? DBNull.Value);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@IsPermanent", isPermanent);
+        });
 
-    public async Task<List<SlideElementDto>> SaveSlideSnapshotAsync(int slideId, SaveSnapshotRequest req)
+    public async Task<List<SlideElementDto>> SaveSlideSnapshotAsync(int slideId, SaveSnapshotRequest req, string? ipAddress = null, string? username = null)
     {
         var json = JsonSerializer.Serialize(req.Elements, CamelJsonOptions);
         var elements = new List<SlideElementDto>();
@@ -323,6 +471,8 @@ public class PresentationRepository
             p.AddWithValue("@BackgroundColor", req.BackgroundColor);
             p.AddWithValue("@TransitionType", req.TransitionType);
             p.AddWithValue("@ElementsJson", json);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
         });
 
         await conn.OpenAsync();
@@ -336,11 +486,15 @@ public class PresentationRepository
         return elements;
     }
 
-    public Task<int> ImportPresentationJsonAsync(string presentationJson) =>
-        ExecuteScalarIntSpAsync("dbo.sp_ImportPresentationJson",
-            p => p.AddWithValue("@PresentationJson", presentationJson));
+    public Task<int> ImportPresentationJsonAsync(string presentationJson, string? ipAddress = null, string? username = null) =>
+        ExecuteScalarIntSpAsync("dbo.sp_ImportPresentationJson", p =>
+        {
+            p.AddWithValue("@PresentationJson", presentationJson);
+            p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+            p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
+        });
 
-    private static void AddElementCommonParams(SqlParameterCollection p, SaveElementRequest req)
+    private static void AddElementCommonParams(SqlParameterCollection p, SaveElementRequest req, string? ipAddress, string? username)
     {
         p.AddWithValue("@Content", (object?)req.Content ?? DBNull.Value);
         p.AddWithValue("@PosX", req.PosX);
@@ -349,6 +503,8 @@ public class PresentationRepository
         p.AddWithValue("@Height", req.Height);
         p.AddWithValue("@ZIndex", req.ZIndex);
         p.AddWithValue("@StyleJson", (object?)req.StyleJson ?? DBNull.Value);
+        p.AddWithValue("@IpAddress", (object?)ipAddress ?? DBNull.Value);
+        p.AddWithValue("@Username", (object?)username ?? DBNull.Value);
     }
 
     private readonly record struct SlideOrdinals(int SlideId, int PresentationId, int SlideOrder, int Title, int BackgroundColor, int TransitionType)

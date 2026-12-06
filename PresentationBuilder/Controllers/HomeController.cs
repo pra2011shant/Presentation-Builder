@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PresentationBuilder.Models;
 using PresentationBuilder.Services;
@@ -5,6 +7,7 @@ using System.Diagnostics;
 
 namespace PresentationBuilder.Controllers;
 
+[Authorize]
 public class HomeController : Controller
 {
     private readonly PresentationRepository _repo;
@@ -14,9 +17,12 @@ public class HomeController : Controller
         _repo = repo;
     }
 
+    private string CurrentRole => User.FindFirstValue(ClaimTypes.Role) ?? "User";
+    private string CurrentUsername => User.Identity?.Name ?? "User";
+
     public async Task<IActionResult> Index()
     {
-        var menusTask = _repo.GetAppMenusAsync();
+        var menusTask = _repo.GetAppMenusAsync(CurrentRole);
         var presentationsTask = EnsureDefaultDeckAsync();
         await Task.WhenAll(menusTask, presentationsTask);
 
@@ -30,7 +36,7 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Editor(int? id)
     {
-        var menusTask = _repo.GetAppMenusAsync();
+        var menusTask = _repo.GetAppMenusAsync(CurrentRole);
         var optionsTask = _repo.GetEditorOptionsAsync();
         var presentationsTask = EnsureDefaultDeckAsync();
         await Task.WhenAll(menusTask, optionsTask, presentationsTask);
@@ -47,7 +53,7 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Watch(int? id)
     {
-        var menusTask = _repo.GetAppMenusAsync();
+        var menusTask = _repo.GetAppMenusAsync(CurrentRole);
         var presentationsTask = EnsureDefaultDeckAsync();
         await Task.WhenAll(menusTask, presentationsTask);
 
@@ -65,7 +71,11 @@ public class HomeController : Controller
         var presentations = await _repo.GetAllPresentationsAsync();
         if (presentations.Count == 0)
         {
-            await _repo.CreatePresentationAsync("My First Presentation", "Created in Presentation Builder");
+            await _repo.CreatePresentationAsync(
+                "My First Presentation",
+                "Created in Presentation Builder",
+                AccountController.GetClientIp(HttpContext),
+                CurrentUsername);
             presentations = await _repo.GetAllPresentationsAsync();
         }
         return presentations;
@@ -76,10 +86,11 @@ public class HomeController : Controller
             ? id.Value
             : presentations[0].PresentationId;
 
+    [AllowAnonymous]
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> Error()
     {
-        ViewBag.AppMenus = await _repo.GetAppMenusAsync();
+        ViewBag.AppMenus = await _repo.GetAppMenusAsync(CurrentRole);
         return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
     }
 }

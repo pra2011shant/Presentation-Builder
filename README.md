@@ -8,6 +8,15 @@ Create decks from a central **Dashboard**, design slides inside a clean **4-Part
 
 ## Key Features
 
+### Authentication, Roles & Admin Dashboard
+- **Login Page (`/Account/Login`):** Cookie-based authentication with `Admin` and `User` roles backed by `dbo.Users` (`sp_AuthenticateUser`).
+  - Demo Admin: `admin` / `Admin@123`
+  - Demo User: `user` / `User@123`
+- **Role-Based Deletion:**
+  - **User** deletes perform a **Temporary Delete (Soft Delete)** (`IsDeleted = 1`) — hidden from the User UI, preserved in SQL Server.
+  - **Admin Dashboard (`/Admin`):** Admin sees all active and temporarily deleted presentations/slides, and can **Restore** or **Permanently Delete** items.
+- **Database-Only Audit Columns:** Every table (`Users`, `Presentations`, `Slides`, `SlideElements`, `AppMenus`, `EditorOptions`) tracks `IpAddress`, `IsDeleted`, `Remark`, `LastUpdate`, and `DeletedBy` in SQL Server via Stored Procedures.
+
 ### Master Navigation & Workspace
 - **Master Top Navigation Bar:** Unified header across the entire app linking **Dashboard**, **Slide Studio**, **Play Web View**, and **+ New Presentation**.
 - **Workspace Dashboard (`/`):**
