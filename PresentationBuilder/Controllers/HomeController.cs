@@ -16,7 +16,12 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Index()
     {
-        var presentations = await EnsureDefaultDeckAsync();
+        var menusTask = _repo.GetAppMenusAsync();
+        var presentationsTask = EnsureDefaultDeckAsync();
+        await Task.WhenAll(menusTask, presentationsTask);
+
+        var presentations = presentationsTask.Result;
+        ViewBag.AppMenus = menusTask.Result;
         ViewBag.ActiveNav = "dashboard";
         ViewBag.ActivePresentationId = presentations.FirstOrDefault()?.PresentationId;
         ViewBag.BodyClass = "master-scroll-body";
@@ -25,11 +30,16 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Editor(int? id)
     {
-        var presentations = await EnsureDefaultDeckAsync();
-        var activeId = ResolveActiveId(id, presentations);
+        var menusTask = _repo.GetAppMenusAsync();
+        var optionsTask = _repo.GetEditorOptionsAsync();
+        var presentationsTask = EnsureDefaultDeckAsync();
+        await Task.WhenAll(menusTask, optionsTask, presentationsTask);
 
+        var presentations = presentationsTask.Result;
+        ViewBag.AppMenus = menusTask.Result;
+        ViewBag.EditorOptions = optionsTask.Result;
         ViewBag.ActiveNav = "editor";
-        ViewBag.ActivePresentationId = activeId;
+        ViewBag.ActivePresentationId = ResolveActiveId(id, presentations);
         ViewBag.Presentations = presentations;
         ViewBag.BodyClass = "master-fixed-body";
         return View();
@@ -37,11 +47,14 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Watch(int? id)
     {
-        var presentations = await EnsureDefaultDeckAsync();
-        var activeId = ResolveActiveId(id, presentations);
+        var menusTask = _repo.GetAppMenusAsync();
+        var presentationsTask = EnsureDefaultDeckAsync();
+        await Task.WhenAll(menusTask, presentationsTask);
 
+        var presentations = presentationsTask.Result;
+        ViewBag.AppMenus = menusTask.Result;
         ViewBag.ActiveNav = "watch";
-        ViewBag.ActivePresentationId = activeId;
+        ViewBag.ActivePresentationId = ResolveActiveId(id, presentations);
         ViewBag.Presentations = presentations;
         ViewBag.BodyClass = "master-scroll-body watch-theme-body";
         return View();
@@ -58,16 +71,15 @@ public class HomeController : Controller
         return presentations;
     }
 
-    private static int ResolveActiveId(int? id, List<PresentationSummaryDto> presentations)
-    {
-        return id.HasValue && presentations.Any(p => p.PresentationId == id.Value)
+    private static int ResolveActiveId(int? id, List<PresentationSummaryDto> presentations) =>
+        id.HasValue && presentations.Any(p => p.PresentationId == id.Value)
             ? id.Value
             : presentations[0].PresentationId;
-    }
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    public IActionResult Error()
+    public async Task<IActionResult> Error()
     {
+        ViewBag.AppMenus = await _repo.GetAppMenusAsync();
         return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
     }
 }

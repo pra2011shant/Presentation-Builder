@@ -114,6 +114,40 @@ BEGIN
 END
 GO
 
+IF OBJECT_ID(N'dbo.AppMenus', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.AppMenus
+    (
+        MenuId       INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_AppMenus PRIMARY KEY,
+        MenuKey      NVARCHAR(50)      NOT NULL CONSTRAINT UQ_AppMenus_MenuKey UNIQUE,
+        Title        NVARCHAR(100)     NOT NULL,
+        RoutePath    NVARCHAR(200)     NOT NULL,
+        IconName     NVARCHAR(50)      NOT NULL,
+        DisplayOrder INT               NOT NULL,
+        IsPlayButton BIT               NOT NULL CONSTRAINT DF_AppMenus_IsPlayButton DEFAULT 0,
+        IsActive     BIT               NOT NULL CONSTRAINT DF_AppMenus_IsActive DEFAULT 1
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.EditorOptions', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.EditorOptions
+    (
+        OptionId     INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_EditorOptions PRIMARY KEY,
+        Category     NVARCHAR(50)      NOT NULL,
+        OptionValue  NVARCHAR(200)     NOT NULL,
+        OptionLabel  NVARCHAR(200)     NOT NULL,
+        DisplayOrder INT               NOT NULL,
+        IsDefault    BIT               NOT NULL CONSTRAINT DF_EditorOptions_IsDefault DEFAULT 0,
+        IsActive     BIT               NOT NULL CONSTRAINT DF_EditorOptions_IsActive DEFAULT 1
+    );
+
+    CREATE NONCLUSTERED INDEX IX_EditorOptions_Category
+        ON dbo.EditorOptions (Category, IsActive, DisplayOrder);
+END
+GO
+
 -- ============================================================================
 -- 2. STORED PROCEDURES
 -- ============================================================================
@@ -787,9 +821,85 @@ BEGIN
 END
 GO
 
+CREATE OR ALTER PROCEDURE dbo.sp_GetAppMenus
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT MenuId, MenuKey, Title, RoutePath, IconName, DisplayOrder, IsPlayButton
+    FROM dbo.AppMenus
+    WHERE IsActive = 1
+    ORDER BY DisplayOrder ASC, MenuId ASC;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_GetEditorConfig
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT OptionId, Category, OptionValue, OptionLabel, DisplayOrder, IsDefault
+    FROM dbo.EditorOptions
+    WHERE IsActive = 1
+    ORDER BY Category ASC, DisplayOrder ASC, OptionId ASC;
+END
+GO
+
 -- ============================================================================
--- 3. SEED SAMPLE DATA (if empty)
+-- 3. SEED LOOKUP TABLES (MENUS & EDITOR OPTIONS) + DUMMY PRESENTATIONS
 -- ============================================================================
+
+IF NOT EXISTS (SELECT 1 FROM dbo.AppMenus)
+BEGIN
+    INSERT INTO dbo.AppMenus (MenuKey, Title, RoutePath, IconName, DisplayOrder, IsPlayButton)
+    VALUES
+        (N'dashboard', N'Dashboard',     N'/',            N'grid', 1, 0),
+        (N'editor',    N'Slide Studio',  N'/Home/Editor', N'edit', 2, 0),
+        (N'watch',     N'Play Web View', N'/Home/Watch',  N'play', 3, 1);
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.EditorOptions)
+BEGIN
+    INSERT INTO dbo.EditorOptions (Category, OptionValue, OptionLabel, DisplayOrder, IsDefault)
+    VALUES
+        -- Font Families
+        (N'fontFamily', N'Inter, Segoe UI, sans-serif',          N'Inter (Modern Sans)',    1, 1),
+        (N'fontFamily', N'Playfair Display, Georgia, serif',     N'Playfair Display (Serif)', 2, 0),
+        (N'fontFamily', N'Roboto Mono, Consolas, monospace',     N'Roboto Mono (Monospace)', 3, 0),
+        (N'fontFamily', N'Segoe UI, Arial, sans-serif',          N'Segoe UI',               4, 0),
+
+        -- Slide Transitions
+        (N'transition', N'fade',  N'Transition: Fade',  1, 1),
+        (N'transition', N'slide', N'Transition: Slide', 2, 0),
+        (N'transition', N'zoom',  N'Transition: Zoom',  3, 0),
+        (N'transition', N'none',  N'Transition: None',  4, 0),
+
+        -- Box Shadows
+        (N'shadow', N'none', N'None',   1, 1),
+        (N'shadow', N'sm',   N'Soft',   2, 0),
+        (N'shadow', N'md',   N'Medium', 3, 0),
+        (N'shadow', N'lg',   N'Strong', 4, 0),
+
+        -- Element Animations
+        (N'animation', N'none',      N'None',       1, 0),
+        (N'animation', N'fadeIn',    N'Fade In',    2, 1),
+        (N'animation', N'slideUp',   N'Slide Up',   3, 0),
+        (N'animation', N'slideLeft', N'Slide Left', 4, 0),
+        (N'animation', N'zoomIn',    N'Zoom In',    5, 0),
+
+        -- Image Fit
+        (N'objectFit', N'cover',   N'Cover (Fill Box)',    1, 1),
+        (N'objectFit', N'contain', N'Contain (Fit Inside)', 2, 0),
+
+        -- Video Playback
+        (N'videoPlayMode', N'click', N'Click to Play',        1, 1),
+        (N'videoPlayMode', N'auto',  N'Auto-Play (Slideshow)', 2, 0),
+
+        -- Starter Defaults
+        (N'starterText', N'Click to edit text', N'Default Text Box Label', 1, 1);
+END
+GO
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Presentations)
 BEGIN
@@ -843,5 +953,96 @@ BEGIN
         @Height      = 220,
         @ZIndex      = 2,
         @StyleJson   = N'{"fontFamily":"Inter, Segoe UI, sans-serif","fontSize":22,"fontWeight":"400","fontStyle":"normal","textAlign":"left","color":"#334155","backgroundColor":"#ffffff","borderRadius":12,"opacity":1,"shadow":"md","animation":"slideUp"}';
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Presentations WHERE Title = N'Q4 Growth & Strategy')
+BEGIN
+    -- Dummy Deck 2: Q4 Growth & Metrics
+    DECLARE @Deck2Out TABLE (PresentationId INT);
+    INSERT INTO @Deck2Out (PresentationId)
+    EXEC dbo.sp_CreatePresentation
+        @Title       = N'Q4 Growth & Strategy',
+        @Description = N'Executive business review with KPI cards and roadmap';
+
+    DECLARE @Deck2Id INT = (SELECT TOP 1 PresentationId FROM @Deck2Out);
+    DECLARE @Deck2S1 INT = (SELECT TOP 1 SlideId FROM dbo.Slides WHERE PresentationId = @Deck2Id ORDER BY SlideOrder ASC);
+
+    UPDATE dbo.Slides
+    SET BackgroundColor = N'#0f172a',
+        TransitionType  = N'slide'
+    WHERE SlideId = @Deck2S1;
+
+    DELETE FROM dbo.SlideElements WHERE SlideId = @Deck2S1;
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId     = @Deck2S1,
+        @ElementType = N'text',
+        @Content     = N'Q4 Growth & Strategy',
+        @PosX        = 80, @PosY = 145, @Width = 800, @Height = 90, @ZIndex = 1,
+        @StyleJson   = N'{"fontFamily":"Playfair Display, Georgia, serif","fontSize":48,"fontWeight":"700","fontStyle":"normal","textAlign":"center","color":"#f8fafc","backgroundColor":"transparent","borderRadius":8,"opacity":1,"shadow":"none","animation":"fadeIn"}';
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId     = @Deck2S1,
+        @ElementType = N'text',
+        @Content     = N'Revenue +42% YoY  |  99.9% Uptime  |  Global Launch Ready',
+        @PosX        = 140, @PosY = 265, @Width = 680, @Height = 68, @ZIndex = 2,
+        @StyleJson   = N'{"fontFamily":"Inter, Segoe UI, sans-serif","fontSize":20,"fontWeight":"600","fontStyle":"normal","textAlign":"center","color":"#93c5fd","backgroundColor":"#1e293b","borderRadius":12,"opacity":1,"shadow":"md","animation":"slideUp"}';
+
+    DECLARE @Deck2S2 TABLE (SlideId INT, PresentationId INT, SlideOrder INT, Title NVARCHAR(200), BackgroundColor NVARCHAR(50), TransitionType NVARCHAR(50), CreatedAt DATETIME2, UpdatedAt DATETIME2);
+    INSERT INTO @Deck2S2
+    EXEC dbo.sp_AddSlide @PresentationId = @Deck2Id, @Title = N'Key Metrics', @BackgroundColor = N'#f8fafc';
+    DECLARE @Deck2S2Id INT = (SELECT TOP 1 SlideId FROM @Deck2S2);
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId = @Deck2S2Id, @ElementType = N'text', @Content = N'Quarterly Performance Highlights',
+        @PosX = 60, @PosY = 48, @Width = 840, @Height = 65, @ZIndex = 1,
+        @StyleJson = N'{"fontFamily":"Inter, Segoe UI, sans-serif","fontSize":34,"fontWeight":"700","fontStyle":"normal","textAlign":"left","color":"#0f172a","backgroundColor":"transparent","borderRadius":8,"opacity":1,"shadow":"none","animation":"fadeIn"}';
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId = @Deck2S2Id, @ElementType = N'text', @Content = N'12,400+ Active Teams',
+        @PosX = 60, @PosY = 150, @Width = 260, @Height = 140, @ZIndex = 2,
+        @StyleJson = N'{"fontFamily":"Inter, Segoe UI, sans-serif","fontSize":24,"fontWeight":"700","fontStyle":"normal","textAlign":"center","color":"#1d4ed8","backgroundColor":"#eff6ff","borderRadius":14,"opacity":1,"shadow":"sm","animation":"zoomIn"}';
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId = @Deck2S2Id, @ElementType = N'text', @Content = N'98.4% Satisfaction Score',
+        @PosX = 350, @PosY = 150, @Width = 260, @Height = 140, @ZIndex = 3,
+        @StyleJson = N'{"fontFamily":"Inter, Segoe UI, sans-serif","fontSize":24,"fontWeight":"700","fontStyle":"normal","textAlign":"center","color":"#047857","backgroundColor":"#ecfdf5","borderRadius":14,"opacity":1,"shadow":"sm","animation":"zoomIn"}';
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId = @Deck2S2Id, @ElementType = N'text', @Content = N'3.2x Faster Delivery',
+        @PosX = 640, @PosY = 150, @Width = 260, @Height = 140, @ZIndex = 4,
+        @StyleJson = N'{"fontFamily":"Inter, Segoe UI, sans-serif","fontSize":24,"fontWeight":"700","fontStyle":"normal","textAlign":"center","color":"#6d28d9","backgroundColor":"#f5f3ff","borderRadius":14,"opacity":1,"shadow":"sm","animation":"zoomIn"}';
+
+    -- Dummy Deck 3: Modern Web Architecture
+    DECLARE @Deck3Out TABLE (PresentationId INT);
+    INSERT INTO @Deck3Out (PresentationId)
+    EXEC dbo.sp_CreatePresentation
+        @Title       = N'Modern Web Architecture',
+        @Description = N'Clean Stored Procedure driven ASP.NET Core & SQL Server blueprint';
+
+    DECLARE @Deck3Id INT = (SELECT TOP 1 PresentationId FROM @Deck3Out);
+    DECLARE @Deck3S1 INT = (SELECT TOP 1 SlideId FROM dbo.Slides WHERE PresentationId = @Deck3Id ORDER BY SlideOrder ASC);
+
+    UPDATE dbo.Slides
+    SET BackgroundColor = N'#ecfeff',
+        TransitionType  = N'zoom'
+    WHERE SlideId = @Deck3S1;
+
+    DELETE FROM dbo.SlideElements WHERE SlideId = @Deck3S1;
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId     = @Deck3S1,
+        @ElementType = N'text',
+        @Content     = N'Modern Web Architecture',
+        @PosX        = 80, @PosY = 155, @Width = 800, @Height = 90, @ZIndex = 1,
+        @StyleJson   = N'{"fontFamily":"Inter, Segoe UI, sans-serif","fontSize":44,"fontWeight":"700","fontStyle":"normal","textAlign":"center","color":"#0f172a","backgroundColor":"transparent","borderRadius":8,"opacity":1,"shadow":"none","animation":"zoomIn"}';
+
+    EXEC dbo.sp_AddSlideElement
+        @SlideId     = @Deck3S1,
+        @ElementType = N'text',
+        @Content     = N'ASP.NET Core 8.0  •  SQL Server Stored Procedures  •  16:9 Web Player',
+        @PosX        = 110, @PosY = 265, @Width = 740, @Height = 65, @ZIndex = 2,
+        @StyleJson   = N'{"fontFamily":"Roboto Mono, Consolas, monospace","fontSize":18,"fontWeight":"600","fontStyle":"normal","textAlign":"center","color":"#0e7490","backgroundColor":"#ffffff","borderRadius":10,"opacity":1,"shadow":"md","animation":"slideUp"}';
 END
 GO

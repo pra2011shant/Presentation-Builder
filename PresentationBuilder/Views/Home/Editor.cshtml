@@ -3,9 +3,15 @@
     ViewData["Title"] = "Slide Studio";
     var activeId = (int)(ViewBag.ActivePresentationId ?? 1);
     var presentations = ViewBag.Presentations as List<PresentationSummaryDto> ?? new List<PresentationSummaryDto>();
+    var editorOptions = ViewBag.EditorOptions as List<EditorOptionDto> ?? new List<EditorOptionDto>();
+
+    List<EditorOptionDto> Opts(string category) =>
+        editorOptions.Where(o => o.Category == category).ToList();
+
+    var defaultText = Opts("starterText").FirstOrDefault()?.OptionValue ?? "Click to edit text";
 }
 
-<div id="appShell" class="app-shell" data-presentation-id="@activeId">
+<div id="appShell" class="app-shell" data-presentation-id="@activeId" data-default-text="@defaultText">
     <!-- 1. TOP TOOLBAR (RIBBON) -->
     <header class="top-ribbon">
         <div class="ribbon-left">
@@ -62,10 +68,10 @@
             </label>
 
             <select id="slideTransitionSelect" class="ribbon-select" title="Slide Transition Effect" aria-label="Slide transition">
-                <option value="fade">Transition: Fade</option>
-                <option value="slide">Transition: Slide</option>
-                <option value="zoom">Transition: Zoom</option>
-                <option value="none">Transition: None</option>
+                @foreach (var opt in Opts("transition"))
+                {
+                    <option value="@opt.OptionValue" selected="@(opt.IsDefault ? "selected" : null)">@opt.OptionLabel</option>
+                }
             </select>
 
             <div class="ribbon-divider"></div>
@@ -169,10 +175,10 @@
                     <div class="prop-group">
                         <label class="prop-label" for="propFontFamily">Font Family</label>
                         <select id="propFontFamily" class="prop-input">
-                            <option value="Inter, Segoe UI, sans-serif">Inter (Modern Sans)</option>
-                            <option value="Playfair Display, Georgia, serif">Playfair Display (Serif)</option>
-                            <option value="Roboto Mono, Consolas, monospace">Roboto Mono (Monospace)</option>
-                            <option value="Segoe UI, Arial, sans-serif">Segoe UI</option>
+                            @foreach (var opt in Opts("fontFamily"))
+                            {
+                                <option value="@opt.OptionValue">@opt.OptionLabel</option>
+                            }
                         </select>
                     </div>
 
@@ -220,15 +226,19 @@
                     <div id="imageFitGroup" class="prop-group hidden">
                         <label class="prop-label" for="propObjectFit">Image Fit</label>
                         <select id="propObjectFit" class="prop-input">
-                            <option value="cover">Cover (Fill Box)</option>
-                            <option value="contain">Contain (Fit Inside)</option>
+                            @foreach (var opt in Opts("objectFit"))
+                            {
+                                <option value="@opt.OptionValue">@opt.OptionLabel</option>
+                            }
                         </select>
                     </div>
                     <div id="videoPlayGroup" class="prop-group hidden">
                         <label class="prop-label" for="propVideoPlayMode">Video Playback</label>
                         <select id="propVideoPlayMode" class="prop-input">
-                            <option value="click">Click to Play</option>
-                            <option value="auto">Auto-Play (Slideshow)</option>
+                            @foreach (var opt in Opts("videoPlayMode"))
+                            {
+                                <option value="@opt.OptionValue">@opt.OptionLabel</option>
+                            }
                         </select>
                     </div>
                 </div>
@@ -254,10 +264,10 @@
                         <div class="prop-group">
                             <label class="prop-label" for="propShadow">Shadow</label>
                             <select id="propShadow" class="prop-input">
-                                <option value="none">None</option>
-                                <option value="sm">Soft</option>
-                                <option value="md">Medium</option>
-                                <option value="lg">Strong</option>
+                                @foreach (var opt in Opts("shadow"))
+                                {
+                                    <option value="@opt.OptionValue">@opt.OptionLabel</option>
+                                }
                             </select>
                         </div>
                     </div>
@@ -265,11 +275,10 @@
                     <div class="prop-group">
                         <label class="prop-label" for="propAnimation">Element Animation</label>
                         <select id="propAnimation" class="prop-input">
-                            <option value="none">None</option>
-                            <option value="fadeIn">Fade In</option>
-                            <option value="slideUp">Slide Up</option>
-                            <option value="slideLeft">Slide Left</option>
-                            <option value="zoomIn">Zoom In</option>
+                            @foreach (var opt in Opts("animation"))
+                            {
+                                <option value="@opt.OptionValue">@opt.OptionLabel</option>
+                            }
                         </select>
                     </div>
                 </div>
@@ -307,8 +316,10 @@
             <div id="modalVideoModeGroup" class="prop-group hidden">
                 <label class="prop-label" for="modalVideoPlayMode">Video Playback</label>
                 <select id="modalVideoPlayMode" class="prop-input">
-                    <option value="click">Click to Play</option>
-                    <option value="auto">Auto-Play (Slideshow)</option>
+                    @foreach (var opt in Opts("videoPlayMode"))
+                    {
+                        <option value="@opt.OptionValue">@opt.OptionLabel</option>
+                    }
                 </select>
             </div>
         </div>

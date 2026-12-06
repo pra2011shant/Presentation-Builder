@@ -79,6 +79,8 @@ erDiagram
 | `dbo.Presentations` | Stores presentation metadata and timestamps | `PK_Presentations` on `PresentationId` |
 | `dbo.Slides` | Stores ordered slides, background colors, and transition types | `PK_Slides`, `FK_Slides_Presentations (CASCADE)`, `IX_Slides_PresentationOrder`, `CK_Slides_TransitionType`, `CK_Slides_SlideOrder` |
 | `dbo.SlideElements` | Stores positioned elements (`text`, `image`, `video`) on a `960×540` virtual canvas and their styling as JSON | `PK_SlideElements`, `FK_SlideElements_Slides (CASCADE)`, `IX_SlideElements_SlideZIndex`, `CK_SlideElements_ElementType`, `CK_SlideElements_Dimensions`, `CK_SlideElements_StyleJson` |
+| `dbo.AppMenus` | Stores Master Page navigation menu items dynamically (no hardcoded menus) | `PK_AppMenus`, `UQ_AppMenus_MenuKey` |
+| `dbo.EditorOptions` | Stores UI dropdown & editor options (fonts, transitions, shadows, animations, playback) | `PK_EditorOptions`, `IX_EditorOptions_Category` |
 
 ### `StyleJson` Structure
 
@@ -122,6 +124,8 @@ Each row in `dbo.SlideElements` stores typography, visual effects, playback, and
 | `dbo.sp_DeleteSlideElement` | `@ElementId` | Deletes an element from a slide |
 | `dbo.sp_SaveSlideSnapshot` | `@SlideId`, `@BackgroundColor`, `@TransitionType`, `@ElementsJson` | Atomically syncs slide state & elements (used by Undo/Redo) |
 | `dbo.sp_ImportPresentationJson` | `@PresentationJson` | Imports an exported `.json` presentation deck into SQL Server |
+| `dbo.sp_GetAppMenus` | — | Returns active Master Navigation Menu items ordered by `DisplayOrder` |
+| `dbo.sp_GetEditorConfig` | — | Returns active Editor dropdown/configuration options grouped by `Category` |
 
 ---
 
@@ -166,7 +170,7 @@ PresentationBuilder/
     │   ├── HomeController.cs                 # Dashboard, Editor, Watch routes
     │   └── Api/PresentationsController.cs    # REST API + Upload + JSON/PDF/PPTX Export
     ├── Database/
-    │   └── PresentationBuilder.sql           # Schema, constraints, indexes, 15 SPs, seed data
+    │   └── PresentationBuilder.sql           # Schema, constraints, indexes, 17 SPs, seed data
     ├── Models/
     │   └── PresentationModels.cs             # DTOs & Request models
     ├── Services/

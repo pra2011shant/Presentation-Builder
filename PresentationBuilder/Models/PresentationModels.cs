@@ -1,5 +1,26 @@
 namespace PresentationBuilder.Models;
 
+public class AppMenuDto
+{
+    public int MenuId { get; set; }
+    public string MenuKey { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string RoutePath { get; set; } = "/";
+    public string IconName { get; set; } = "grid";
+    public int DisplayOrder { get; set; }
+    public bool IsPlayButton { get; set; }
+}
+
+public class EditorOptionDto
+{
+    public int OptionId { get; set; }
+    public string Category { get; set; } = string.Empty;
+    public string OptionValue { get; set; } = string.Empty;
+    public string OptionLabel { get; set; } = string.Empty;
+    public int DisplayOrder { get; set; }
+    public bool IsDefault { get; set; }
+}
+
 public class PresentationSummaryDto
 {
     public int PresentationId { get; set; }

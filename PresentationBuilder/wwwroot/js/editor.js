@@ -12,6 +12,7 @@
 
     const appShell = document.getElementById('appShell');
     const presentationId = Number(appShell.dataset.presentationId || 1);
+    const defaultTextContent = appShell.dataset.defaultText || 'Click to edit text';
 
     const state = {
         presentation: null,
@@ -973,7 +974,7 @@
     });
 
     document.getElementById('btnAddText').addEventListener('click', () => {
-        addElementToSlide('text', 'Click to edit text', 340, 90);
+        addElementToSlide('text', defaultTextContent, 340, 90);
     });
 
     function openMediaModal(type) {

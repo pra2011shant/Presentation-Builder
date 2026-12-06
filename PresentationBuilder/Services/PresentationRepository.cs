@@ -1,6 +1,7 @@
 using System.Data;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Caching.Memory;
 using PresentationBuilder.Models;
 
 namespace PresentationBuilder.Services;
@@ -8,16 +9,18 @@ namespace PresentationBuilder.Services;
 public class PresentationRepository
 {
     private readonly string _connectionString;
+    private readonly IMemoryCache _cache;
 
     private static readonly JsonSerializerOptions CamelJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    public PresentationRepository(IConfiguration configuration)
+    public PresentationRepository(IConfiguration configuration, IMemoryCache cache)
     {
         _connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+        _cache = cache;
     }
 
     private SqlConnection CreateConnection() => new(_connectionString);
@@ -61,6 +64,74 @@ public class PresentationRepository
         return await reader.ReadAsync() ? map(reader) : null;
     }
 
+    public Task<List<AppMenuDto>> GetAppMenusAsync() =>
+        _cache.GetOrCreateAsync("app_menus_v1", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+            var menus = new List<AppMenuDto>();
+
+            await using var conn = CreateConnection();
+            await using var cmd = CreateSpCommand(conn, "dbo.sp_GetAppMenus");
+            await conn.OpenAsync();
+            await using var reader = await cmd.ExecuteReaderAsync();
+
+            var oId = reader.GetOrdinal("MenuId");
+            var oKey = reader.GetOrdinal("MenuKey");
+            var oTitle = reader.GetOrdinal("Title");
+            var oRoute = reader.GetOrdinal("RoutePath");
+            var oIcon = reader.GetOrdinal("IconName");
+            var oOrder = reader.GetOrdinal("DisplayOrder");
+            var oPlay = reader.GetOrdinal("IsPlayButton");
+
+            while (await reader.ReadAsync())
+            {
+                menus.Add(new AppMenuDto
+                {
+                    MenuId = reader.GetInt32(oId),
+                    MenuKey = reader.GetString(oKey),
+                    Title = reader.GetString(oTitle),
+                    RoutePath = reader.GetString(oRoute),
+                    IconName = reader.GetString(oIcon),
+                    DisplayOrder = reader.GetInt32(oOrder),
+                    IsPlayButton = reader.GetBoolean(oPlay)
+                });
+            }
+            return menus;
+        })!;
+
+    public Task<List<EditorOptionDto>> GetEditorOptionsAsync() =>
+        _cache.GetOrCreateAsync("editor_options_v1", async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+            var options = new List<EditorOptionDto>();
+
+            await using var conn = CreateConnection();
+            await using var cmd = CreateSpCommand(conn, "dbo.sp_GetEditorConfig");
+            await conn.OpenAsync();
+            await using var reader = await cmd.ExecuteReaderAsync();
+
+            var oId = reader.GetOrdinal("OptionId");
+            var oCat = reader.GetOrdinal("Category");
+            var oVal = reader.GetOrdinal("OptionValue");
+            var oLbl = reader.GetOrdinal("OptionLabel");
+            var oOrd = reader.GetOrdinal("DisplayOrder");
+            var oDef = reader.GetOrdinal("IsDefault");
+
+            while (await reader.ReadAsync())
+            {
+                options.Add(new EditorOptionDto
+                {
+                    OptionId = reader.GetInt32(oId),
+                    Category = reader.GetString(oCat),
+                    OptionValue = reader.GetString(oVal),
+                    OptionLabel = reader.GetString(oLbl),
+                    DisplayOrder = reader.GetInt32(oOrd),
+                    IsDefault = reader.GetBoolean(oDef)
+                });
+            }
+            return options;
+        })!;
+
     public async Task<List<PresentationSummaryDto>> GetAllPresentationsAsync()
     {
         var list = new List<PresentationSummaryDto>();
@@ -71,22 +142,28 @@ public class PresentationRepository
 
         await conn.OpenAsync();
         await using var reader = await cmd.ExecuteReaderAsync();
+
+        var oId = reader.GetOrdinal("PresentationId");
+        var oTitle = reader.GetOrdinal("Title");
+        var oDesc = reader.GetOrdinal("Description");
+        var oCreated = reader.GetOrdinal("CreatedAt");
+        var oUpdated = reader.GetOrdinal("UpdatedAt");
+        var oSlides = reader.GetOrdinal("SlideCount");
+        var oElems = reader.GetOrdinal("ElementCount");
+        var oBg = reader.GetOrdinal("FirstSlideBgColor");
+
         while (await reader.ReadAsync())
         {
             var dto = new PresentationSummaryDto
             {
-                PresentationId = reader.GetInt32(reader.GetOrdinal("PresentationId")),
-                Title = reader.GetString(reader.GetOrdinal("Title")),
-                Description = reader.IsDBNull(reader.GetOrdinal("Description"))
-                    ? null
-                    : reader.GetString(reader.GetOrdinal("Description")),
-                CreatedAt = reader.GetDateTime(reader.GetOrdinal("CreatedAt")),
-                UpdatedAt = reader.GetDateTime(reader.GetOrdinal("UpdatedAt")),
-                SlideCount = reader.GetInt32(reader.GetOrdinal("SlideCount")),
-                ElementCount = reader.GetInt32(reader.GetOrdinal("ElementCount")),
-                FirstSlideBgColor = reader.IsDBNull(reader.GetOrdinal("FirstSlideBgColor"))
-                    ? "#ffffff"
-                    : reader.GetString(reader.GetOrdinal("FirstSlideBgColor"))
+                PresentationId = reader.GetInt32(oId),
+                Title = reader.GetString(oTitle),
+                Description = reader.IsDBNull(oDesc) ? null : reader.GetString(oDesc),
+                CreatedAt = reader.GetDateTime(oCreated),
+                UpdatedAt = reader.GetDateTime(oUpdated),
+                SlideCount = reader.GetInt32(oSlides),
+                ElementCount = reader.GetInt32(oElems),
+                FirstSlideBgColor = reader.IsDBNull(oBg) ? "#ffffff" : reader.GetString(oBg)
             };
             list.Add(dto);
             map[dto.PresentationId] = dto;
@@ -94,12 +171,14 @@ public class PresentationRepository
 
         if (await reader.NextResultAsync())
         {
+            var oPresId = reader.GetOrdinal("PresentationId");
+            var eo = ElementOrdinals.From(reader);
             while (await reader.ReadAsync())
             {
-                var presId = reader.GetInt32(reader.GetOrdinal("PresentationId"));
+                var presId = reader.GetInt32(oPresId);
                 if (map.TryGetValue(presId, out var dto))
                 {
-                    dto.PreviewElements.Add(ReadSlideElement(reader));
+                    dto.PreviewElements.Add(ReadSlideElement(reader, eo));
                 }
             }
         }
@@ -128,13 +207,12 @@ public class PresentationRepository
             return null;
         }
 
+        var oDesc = reader.GetOrdinal("Description");
         var presentation = new PresentationDetailDto
         {
             PresentationId = reader.GetInt32(reader.GetOrdinal("PresentationId")),
             Title = reader.GetString(reader.GetOrdinal("Title")),
-            Description = reader.IsDBNull(reader.GetOrdinal("Description"))
-                ? null
-                : reader.GetString(reader.GetOrdinal("Description")),
+            Description = reader.IsDBNull(oDesc) ? null : reader.GetString(oDesc),
             CreatedAt = reader.GetDateTime(reader.GetOrdinal("CreatedAt")),
             UpdatedAt = reader.GetDateTime(reader.GetOrdinal("UpdatedAt"))
         };
@@ -142,9 +220,10 @@ public class PresentationRepository
         var slideMap = new Dictionary<int, SlideDto>();
         if (await reader.NextResultAsync())
         {
+            var so = SlideOrdinals.From(reader);
             while (await reader.ReadAsync())
             {
-                var slide = ReadSlide(reader);
+                var slide = ReadSlide(reader, so);
                 presentation.Slides.Add(slide);
                 slideMap[slide.SlideId] = slide;
             }
@@ -152,9 +231,10 @@ public class PresentationRepository
 
         if (await reader.NextResultAsync())
         {
+            var eo = ElementOrdinals.From(reader);
             while (await reader.ReadAsync())
             {
-                var element = ReadSlideElement(reader);
+                var element = ReadSlideElement(reader, eo);
                 if (slideMap.TryGetValue(element.SlideId, out var slide))
                 {
                     slide.Elements.Add(element);
@@ -182,11 +262,12 @@ public class PresentationRepository
             p.AddWithValue("@PresentationId", presentationId);
             p.AddWithValue("@Title", (object?)title ?? DBNull.Value);
             p.AddWithValue("@BackgroundColor", string.IsNullOrWhiteSpace(backgroundColor) ? "#ffffff" : backgroundColor);
-        }, ReadSlide);
+        }, r => ReadSlide(r, SlideOrdinals.From(r)));
 
     public Task<SlideDto?> DuplicateSlideAsync(int slideId) =>
         ExecuteSingleReaderSpAsync("dbo.sp_DuplicateSlide",
-            p => p.AddWithValue("@SlideId", slideId), ReadSlide);
+            p => p.AddWithValue("@SlideId", slideId),
+            r => ReadSlide(r, SlideOrdinals.From(r)));
 
     public Task<SlideDto?> UpdateSlideAsync(int slideId, string? title, string backgroundColor, string transitionType) =>
         ExecuteSingleReaderSpAsync("dbo.sp_UpdateSlide", p =>
@@ -195,7 +276,7 @@ public class PresentationRepository
             p.AddWithValue("@Title", (object?)title ?? DBNull.Value);
             p.AddWithValue("@BackgroundColor", backgroundColor);
             p.AddWithValue("@TransitionType", transitionType);
-        }, ReadSlide);
+        }, r => ReadSlide(r, SlideOrdinals.From(r)));
 
     public Task DeleteSlideAsync(int slideId) =>
         ExecuteNonQuerySpAsync("dbo.sp_DeleteSlide",
@@ -217,14 +298,14 @@ public class PresentationRepository
             p.AddWithValue("@SlideId", slideId);
             p.AddWithValue("@ElementType", req.ElementType);
             AddElementCommonParams(p, req);
-        }, ReadSlideElement);
+        }, r => ReadSlideElement(r, ElementOrdinals.From(r)));
 
     public Task<SlideElementDto?> UpdateSlideElementAsync(int elementId, SaveElementRequest req) =>
         ExecuteSingleReaderSpAsync("dbo.sp_UpdateSlideElement", p =>
         {
             p.AddWithValue("@ElementId", elementId);
             AddElementCommonParams(p, req);
-        }, ReadSlideElement);
+        }, r => ReadSlideElement(r, ElementOrdinals.From(r)));
 
     public Task DeleteSlideElementAsync(int elementId) =>
         ExecuteNonQuerySpAsync("dbo.sp_DeleteSlideElement",
@@ -246,9 +327,10 @@ public class PresentationRepository
 
         await conn.OpenAsync();
         await using var reader = await cmd.ExecuteReaderAsync();
+        var eo = ElementOrdinals.From(reader);
         while (await reader.ReadAsync())
         {
-            elements.Add(ReadSlideElement(reader));
+            elements.Add(ReadSlideElement(reader, eo));
         }
 
         return elements;
@@ -269,27 +351,53 @@ public class PresentationRepository
         p.AddWithValue("@StyleJson", (object?)req.StyleJson ?? DBNull.Value);
     }
 
-    private static SlideDto ReadSlide(SqlDataReader reader) => new()
+    private readonly record struct SlideOrdinals(int SlideId, int PresentationId, int SlideOrder, int Title, int BackgroundColor, int TransitionType)
     {
-        SlideId = reader.GetInt32(reader.GetOrdinal("SlideId")),
-        PresentationId = reader.GetInt32(reader.GetOrdinal("PresentationId")),
-        SlideOrder = reader.GetInt32(reader.GetOrdinal("SlideOrder")),
-        Title = reader.IsDBNull(reader.GetOrdinal("Title")) ? null : reader.GetString(reader.GetOrdinal("Title")),
-        BackgroundColor = reader.GetString(reader.GetOrdinal("BackgroundColor")),
-        TransitionType = reader.GetString(reader.GetOrdinal("TransitionType"))
+        public static SlideOrdinals From(SqlDataReader r) => new(
+            r.GetOrdinal("SlideId"),
+            r.GetOrdinal("PresentationId"),
+            r.GetOrdinal("SlideOrder"),
+            r.GetOrdinal("Title"),
+            r.GetOrdinal("BackgroundColor"),
+            r.GetOrdinal("TransitionType"));
+    }
+
+    private readonly record struct ElementOrdinals(int ElementId, int SlideId, int ElementType, int Content, int PosX, int PosY, int Width, int Height, int ZIndex, int StyleJson)
+    {
+        public static ElementOrdinals From(SqlDataReader r) => new(
+            r.GetOrdinal("ElementId"),
+            r.GetOrdinal("SlideId"),
+            r.GetOrdinal("ElementType"),
+            r.GetOrdinal("Content"),
+            r.GetOrdinal("PosX"),
+            r.GetOrdinal("PosY"),
+            r.GetOrdinal("Width"),
+            r.GetOrdinal("Height"),
+            r.GetOrdinal("ZIndex"),
+            r.GetOrdinal("StyleJson"));
+    }
+
+    private static SlideDto ReadSlide(SqlDataReader r, SlideOrdinals o) => new()
+    {
+        SlideId = r.GetInt32(o.SlideId),
+        PresentationId = r.GetInt32(o.PresentationId),
+        SlideOrder = r.GetInt32(o.SlideOrder),
+        Title = r.IsDBNull(o.Title) ? null : r.GetString(o.Title),
+        BackgroundColor = r.GetString(o.BackgroundColor),
+        TransitionType = r.GetString(o.TransitionType)
     };
 
-    private static SlideElementDto ReadSlideElement(SqlDataReader reader) => new()
+    private static SlideElementDto ReadSlideElement(SqlDataReader r, ElementOrdinals o) => new()
     {
-        ElementId = reader.GetInt32(reader.GetOrdinal("ElementId")),
-        SlideId = reader.GetInt32(reader.GetOrdinal("SlideId")),
-        ElementType = reader.GetString(reader.GetOrdinal("ElementType")),
-        Content = reader.IsDBNull(reader.GetOrdinal("Content")) ? null : reader.GetString(reader.GetOrdinal("Content")),
-        PosX = reader.GetDouble(reader.GetOrdinal("PosX")),
-        PosY = reader.GetDouble(reader.GetOrdinal("PosY")),
-        Width = reader.GetDouble(reader.GetOrdinal("Width")),
-        Height = reader.GetDouble(reader.GetOrdinal("Height")),
-        ZIndex = reader.GetInt32(reader.GetOrdinal("ZIndex")),
-        StyleJson = reader.IsDBNull(reader.GetOrdinal("StyleJson")) ? null : reader.GetString(reader.GetOrdinal("StyleJson"))
+        ElementId = r.GetInt32(o.ElementId),
+        SlideId = r.GetInt32(o.SlideId),
+        ElementType = r.GetString(o.ElementType),
+        Content = r.IsDBNull(o.Content) ? null : r.GetString(o.Content),
+        PosX = r.GetDouble(o.PosX),
+        PosY = r.GetDouble(o.PosY),
+        Width = r.GetDouble(o.Width),
+        Height = r.GetDouble(o.Height),
+        ZIndex = r.GetInt32(o.ZIndex),
+        StyleJson = r.IsDBNull(o.StyleJson) ? null : r.GetString(o.StyleJson)
     };
 }
