@@ -81,6 +81,39 @@ BEGIN
 END
 GO
 
+-- Idempotent Data Integrity Constraints
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Slides_TransitionType')
+BEGIN
+    ALTER TABLE dbo.Slides
+        ADD CONSTRAINT CK_Slides_TransitionType
+        CHECK (TransitionType IN (N'none', N'fade', N'slide', N'zoom'));
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_Slides_SlideOrder')
+BEGIN
+    ALTER TABLE dbo.Slides
+        ADD CONSTRAINT CK_Slides_SlideOrder
+        CHECK (SlideOrder >= 1);
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_SlideElements_Dimensions')
+BEGIN
+    ALTER TABLE dbo.SlideElements
+        ADD CONSTRAINT CK_SlideElements_Dimensions
+        CHECK (Width > 0 AND Height > 0);
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_SlideElements_StyleJson')
+BEGIN
+    ALTER TABLE dbo.SlideElements
+        ADD CONSTRAINT CK_SlideElements_StyleJson
+        CHECK (StyleJson IS NULL OR ISJSON(StyleJson) = 1);
+END
+GO
+
 -- ============================================================================
 -- 2. STORED PROCEDURES
 -- ============================================================================
@@ -175,6 +208,64 @@ BEGIN
     COMMIT TRAN;
 
     SELECT @PresentationId AS PresentationId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_DuplicateSlide
+    @SlideId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRAN;
+
+    DECLARE @PresentationId INT;
+    DECLARE @SourceOrder INT;
+    DECLARE @Title NVARCHAR(200);
+    DECLARE @BackgroundColor NVARCHAR(50);
+    DECLARE @TransitionType NVARCHAR(50);
+
+    SELECT
+        @PresentationId = PresentationId,
+        @SourceOrder = SlideOrder,
+        @Title = Title,
+        @BackgroundColor = BackgroundColor,
+        @TransitionType = TransitionType
+    FROM dbo.Slides
+    WHERE SlideId = @SlideId;
+
+    IF @PresentationId IS NOT NULL
+    BEGIN
+        UPDATE dbo.Slides
+        SET SlideOrder = SlideOrder + 1,
+            UpdatedAt  = SYSUTCDATETIME()
+        WHERE PresentationId = @PresentationId
+          AND SlideOrder > @SourceOrder;
+
+        INSERT INTO dbo.Slides (PresentationId, SlideOrder, Title, BackgroundColor, TransitionType)
+        VALUES (@PresentationId, @SourceOrder + 1, CONCAT(ISNULL(@Title, N'Slide'), N' (Copy)'), @BackgroundColor, @TransitionType);
+
+        DECLARE @NewSlideId INT = SCOPE_IDENTITY();
+
+        INSERT INTO dbo.SlideElements (SlideId, ElementType, Content, PosX, PosY, Width, Height, ZIndex, StyleJson)
+        SELECT @NewSlideId, ElementType, Content, PosX, PosY, Width, Height, ZIndex, StyleJson
+        FROM dbo.SlideElements
+        WHERE SlideId = @SlideId;
+
+        UPDATE dbo.Presentations
+        SET UpdatedAt = SYSUTCDATETIME()
+        WHERE PresentationId = @PresentationId;
+
+        COMMIT TRAN;
+
+        SELECT SlideId, PresentationId, SlideOrder, Title, BackgroundColor, TransitionType, CreatedAt, UpdatedAt
+        FROM dbo.Slides
+        WHERE SlideId = @NewSlideId;
+        RETURN;
+    END
+
+    COMMIT TRAN;
 END
 GO
 
@@ -635,6 +726,64 @@ BEGIN
     COMMIT TRAN;
 
     SELECT @PresentationId AS PresentationId;
+END
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_DuplicateSlide
+    @SlideId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRAN;
+
+    DECLARE @PresentationId INT;
+    DECLARE @SourceOrder INT;
+    DECLARE @Title NVARCHAR(200);
+    DECLARE @BackgroundColor NVARCHAR(50);
+    DECLARE @TransitionType NVARCHAR(50);
+
+    SELECT
+        @PresentationId = PresentationId,
+        @SourceOrder = SlideOrder,
+        @Title = Title,
+        @BackgroundColor = BackgroundColor,
+        @TransitionType = TransitionType
+    FROM dbo.Slides
+    WHERE SlideId = @SlideId;
+
+    IF @PresentationId IS NOT NULL
+    BEGIN
+        UPDATE dbo.Slides
+        SET SlideOrder = SlideOrder + 1,
+            UpdatedAt  = SYSUTCDATETIME()
+        WHERE PresentationId = @PresentationId
+          AND SlideOrder > @SourceOrder;
+
+        INSERT INTO dbo.Slides (PresentationId, SlideOrder, Title, BackgroundColor, TransitionType)
+        VALUES (@PresentationId, @SourceOrder + 1, CONCAT(ISNULL(@Title, N'Slide'), N' (Copy)'), @BackgroundColor, @TransitionType);
+
+        DECLARE @NewSlideId INT = SCOPE_IDENTITY();
+
+        INSERT INTO dbo.SlideElements (SlideId, ElementType, Content, PosX, PosY, Width, Height, ZIndex, StyleJson)
+        SELECT @NewSlideId, ElementType, Content, PosX, PosY, Width, Height, ZIndex, StyleJson
+        FROM dbo.SlideElements
+        WHERE SlideId = @SlideId;
+
+        UPDATE dbo.Presentations
+        SET UpdatedAt = SYSUTCDATETIME()
+        WHERE PresentationId = @PresentationId;
+
+        COMMIT TRAN;
+
+        SELECT SlideId, PresentationId, SlideOrder, Title, BackgroundColor, TransitionType, CreatedAt, UpdatedAt
+        FROM dbo.Slides
+        WHERE SlideId = @NewSlideId;
+        RETURN;
+    END
+
+    COMMIT TRAN;
 END
 GO
 
