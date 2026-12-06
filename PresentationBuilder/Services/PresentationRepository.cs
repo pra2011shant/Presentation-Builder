@@ -22,16 +22,52 @@ public class PresentationRepository
 
     private SqlConnection CreateConnection() => new(_connectionString);
 
+    private static SqlCommand CreateSpCommand(SqlConnection conn, string spName, Action<SqlParameterCollection>? configure = null)
+    {
+        var cmd = new SqlCommand(spName, conn)
+        {
+            CommandType = CommandType.StoredProcedure
+        };
+        configure?.Invoke(cmd.Parameters);
+        return cmd;
+    }
+
+    private async Task ExecuteNonQuerySpAsync(string spName, Action<SqlParameterCollection> configure)
+    {
+        await using var conn = CreateConnection();
+        await using var cmd = CreateSpCommand(conn, spName, configure);
+        await conn.OpenAsync();
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private async Task<int> ExecuteScalarIntSpAsync(string spName, Action<SqlParameterCollection> configure)
+    {
+        await using var conn = CreateConnection();
+        await using var cmd = CreateSpCommand(conn, spName, configure);
+        await conn.OpenAsync();
+        var result = await cmd.ExecuteScalarAsync();
+        return Convert.ToInt32(result);
+    }
+
+    private async Task<T?> ExecuteSingleReaderSpAsync<T>(
+        string spName,
+        Action<SqlParameterCollection> configure,
+        Func<SqlDataReader, T> map) where T : class
+    {
+        await using var conn = CreateConnection();
+        await using var cmd = CreateSpCommand(conn, spName, configure);
+        await conn.OpenAsync();
+        await using var reader = await cmd.ExecuteReaderAsync();
+        return await reader.ReadAsync() ? map(reader) : null;
+    }
+
     public async Task<List<PresentationSummaryDto>> GetAllPresentationsAsync()
     {
         var list = new List<PresentationSummaryDto>();
         var map = new Dictionary<int, PresentationSummaryDto>();
 
         await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_GetAllPresentations", conn)
-        {
-            CommandType = CommandType.StoredProcedure
-        };
+        await using var cmd = CreateSpCommand(conn, "dbo.sp_GetAllPresentations");
 
         await conn.OpenAsync();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -71,29 +107,18 @@ public class PresentationRepository
         return list;
     }
 
-    public async Task<int> CreatePresentationAsync(string title, string? description)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_CreatePresentation", conn)
+    public Task<int> CreatePresentationAsync(string title, string? description) =>
+        ExecuteScalarIntSpAsync("dbo.sp_CreatePresentation", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@Title", title);
-        cmd.Parameters.AddWithValue("@Description", (object?)description ?? DBNull.Value);
-
-        await conn.OpenAsync();
-        var result = await cmd.ExecuteScalarAsync();
-        return Convert.ToInt32(result);
-    }
+            p.AddWithValue("@Title", title);
+            p.AddWithValue("@Description", (object?)description ?? DBNull.Value);
+        });
 
     public async Task<PresentationDetailDto?> GetPresentationByIdAsync(int presentationId)
     {
         await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_GetPresentationById", conn)
-        {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@PresentationId", presentationId);
+        await using var cmd = CreateSpCommand(conn, "dbo.sp_GetPresentationById",
+            p => p.AddWithValue("@PresentationId", presentationId));
 
         await conn.OpenAsync();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -140,149 +165,70 @@ public class PresentationRepository
         return presentation;
     }
 
-    public async Task UpdatePresentationTitleAsync(int presentationId, string title)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_UpdatePresentationTitle", conn)
+    public Task UpdatePresentationTitleAsync(int presentationId, string title) =>
+        ExecuteNonQuerySpAsync("dbo.sp_UpdatePresentationTitle", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@PresentationId", presentationId);
-        cmd.Parameters.AddWithValue("@Title", title);
+            p.AddWithValue("@PresentationId", presentationId);
+            p.AddWithValue("@Title", title);
+        });
 
-        await conn.OpenAsync();
-        await cmd.ExecuteNonQueryAsync();
-    }
+    public Task DeletePresentationAsync(int presentationId) =>
+        ExecuteNonQuerySpAsync("dbo.sp_DeletePresentation",
+            p => p.AddWithValue("@PresentationId", presentationId));
 
-    public async Task DeletePresentationAsync(int presentationId)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_DeletePresentation", conn)
+    public Task<SlideDto?> AddSlideAsync(int presentationId, string? title, string? backgroundColor) =>
+        ExecuteSingleReaderSpAsync("dbo.sp_AddSlide", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@PresentationId", presentationId);
+            p.AddWithValue("@PresentationId", presentationId);
+            p.AddWithValue("@Title", (object?)title ?? DBNull.Value);
+            p.AddWithValue("@BackgroundColor", string.IsNullOrWhiteSpace(backgroundColor) ? "#ffffff" : backgroundColor);
+        }, ReadSlide);
 
-        await conn.OpenAsync();
-        await cmd.ExecuteNonQueryAsync();
-    }
+    public Task<SlideDto?> DuplicateSlideAsync(int slideId) =>
+        ExecuteSingleReaderSpAsync("dbo.sp_DuplicateSlide",
+            p => p.AddWithValue("@SlideId", slideId), ReadSlide);
 
-    public async Task<SlideDto?> AddSlideAsync(int presentationId, string? title, string? backgroundColor)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_AddSlide", conn)
+    public Task<SlideDto?> UpdateSlideAsync(int slideId, string? title, string backgroundColor, string transitionType) =>
+        ExecuteSingleReaderSpAsync("dbo.sp_UpdateSlide", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@PresentationId", presentationId);
-        cmd.Parameters.AddWithValue("@Title", (object?)title ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@BackgroundColor", string.IsNullOrWhiteSpace(backgroundColor) ? "#ffffff" : backgroundColor);
+            p.AddWithValue("@SlideId", slideId);
+            p.AddWithValue("@Title", (object?)title ?? DBNull.Value);
+            p.AddWithValue("@BackgroundColor", backgroundColor);
+            p.AddWithValue("@TransitionType", transitionType);
+        }, ReadSlide);
 
-        await conn.OpenAsync();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? ReadSlide(reader) : null;
-    }
+    public Task DeleteSlideAsync(int slideId) =>
+        ExecuteNonQuerySpAsync("dbo.sp_DeleteSlide",
+            p => p.AddWithValue("@SlideId", slideId));
 
-    public async Task<SlideDto?> UpdateSlideAsync(int slideId, string? title, string backgroundColor, string transitionType)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_UpdateSlide", conn)
-        {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@SlideId", slideId);
-        cmd.Parameters.AddWithValue("@Title", (object?)title ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@BackgroundColor", backgroundColor);
-        cmd.Parameters.AddWithValue("@TransitionType", transitionType);
-
-        await conn.OpenAsync();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? ReadSlide(reader) : null;
-    }
-
-    public async Task DeleteSlideAsync(int slideId)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_DeleteSlide", conn)
-        {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@SlideId", slideId);
-
-        await conn.OpenAsync();
-        await cmd.ExecuteNonQueryAsync();
-    }
-
-    public async Task ReorderSlidesAsync(int presentationId, List<SlideOrderItem> items)
+    public Task ReorderSlidesAsync(int presentationId, List<SlideOrderItem> items)
     {
         var json = JsonSerializer.Serialize(items, CamelJsonOptions);
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_ReorderSlides", conn)
+        return ExecuteNonQuerySpAsync("dbo.sp_ReorderSlides", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@PresentationId", presentationId);
-        cmd.Parameters.AddWithValue("@SlideOrderJson", json);
-
-        await conn.OpenAsync();
-        await cmd.ExecuteNonQueryAsync();
+            p.AddWithValue("@PresentationId", presentationId);
+            p.AddWithValue("@SlideOrderJson", json);
+        });
     }
 
-    public async Task<SlideElementDto?> AddSlideElementAsync(int slideId, SaveElementRequest req)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_AddSlideElement", conn)
+    public Task<SlideElementDto?> AddSlideElementAsync(int slideId, SaveElementRequest req) =>
+        ExecuteSingleReaderSpAsync("dbo.sp_AddSlideElement", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@SlideId", slideId);
-        cmd.Parameters.AddWithValue("@ElementType", req.ElementType);
-        cmd.Parameters.AddWithValue("@Content", (object?)req.Content ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@PosX", req.PosX);
-        cmd.Parameters.AddWithValue("@PosY", req.PosY);
-        cmd.Parameters.AddWithValue("@Width", req.Width);
-        cmd.Parameters.AddWithValue("@Height", req.Height);
-        cmd.Parameters.AddWithValue("@ZIndex", req.ZIndex);
-        cmd.Parameters.AddWithValue("@StyleJson", (object?)req.StyleJson ?? DBNull.Value);
+            p.AddWithValue("@SlideId", slideId);
+            p.AddWithValue("@ElementType", req.ElementType);
+            AddElementCommonParams(p, req);
+        }, ReadSlideElement);
 
-        await conn.OpenAsync();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? ReadSlideElement(reader) : null;
-    }
-
-    public async Task<SlideElementDto?> UpdateSlideElementAsync(int elementId, SaveElementRequest req)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_UpdateSlideElement", conn)
+    public Task<SlideElementDto?> UpdateSlideElementAsync(int elementId, SaveElementRequest req) =>
+        ExecuteSingleReaderSpAsync("dbo.sp_UpdateSlideElement", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@ElementId", elementId);
-        cmd.Parameters.AddWithValue("@Content", (object?)req.Content ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@PosX", req.PosX);
-        cmd.Parameters.AddWithValue("@PosY", req.PosY);
-        cmd.Parameters.AddWithValue("@Width", req.Width);
-        cmd.Parameters.AddWithValue("@Height", req.Height);
-        cmd.Parameters.AddWithValue("@ZIndex", req.ZIndex);
-        cmd.Parameters.AddWithValue("@StyleJson", (object?)req.StyleJson ?? DBNull.Value);
+            p.AddWithValue("@ElementId", elementId);
+            AddElementCommonParams(p, req);
+        }, ReadSlideElement);
 
-        await conn.OpenAsync();
-        await using var reader = await cmd.ExecuteReaderAsync();
-        return await reader.ReadAsync() ? ReadSlideElement(reader) : null;
-    }
-
-    public async Task DeleteSlideElementAsync(int elementId)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_DeleteSlideElement", conn)
-        {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@ElementId", elementId);
-
-        await conn.OpenAsync();
-        await cmd.ExecuteNonQueryAsync();
-    }
+    public Task DeleteSlideElementAsync(int elementId) =>
+        ExecuteNonQuerySpAsync("dbo.sp_DeleteSlideElement",
+            p => p.AddWithValue("@ElementId", elementId));
 
     public async Task<List<SlideElementDto>> SaveSlideSnapshotAsync(int slideId, SaveSnapshotRequest req)
     {
@@ -290,14 +236,13 @@ public class PresentationRepository
         var elements = new List<SlideElementDto>();
 
         await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_SaveSlideSnapshot", conn)
+        await using var cmd = CreateSpCommand(conn, "dbo.sp_SaveSlideSnapshot", p =>
         {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@SlideId", slideId);
-        cmd.Parameters.AddWithValue("@BackgroundColor", req.BackgroundColor);
-        cmd.Parameters.AddWithValue("@TransitionType", req.TransitionType);
-        cmd.Parameters.AddWithValue("@ElementsJson", json);
+            p.AddWithValue("@SlideId", slideId);
+            p.AddWithValue("@BackgroundColor", req.BackgroundColor);
+            p.AddWithValue("@TransitionType", req.TransitionType);
+            p.AddWithValue("@ElementsJson", json);
+        });
 
         await conn.OpenAsync();
         await using var reader = await cmd.ExecuteReaderAsync();
@@ -309,18 +254,19 @@ public class PresentationRepository
         return elements;
     }
 
-    public async Task<int> ImportPresentationJsonAsync(string presentationJson)
-    {
-        await using var conn = CreateConnection();
-        await using var cmd = new SqlCommand("dbo.sp_ImportPresentationJson", conn)
-        {
-            CommandType = CommandType.StoredProcedure
-        };
-        cmd.Parameters.AddWithValue("@PresentationJson", presentationJson);
+    public Task<int> ImportPresentationJsonAsync(string presentationJson) =>
+        ExecuteScalarIntSpAsync("dbo.sp_ImportPresentationJson",
+            p => p.AddWithValue("@PresentationJson", presentationJson));
 
-        await conn.OpenAsync();
-        var result = await cmd.ExecuteScalarAsync();
-        return Convert.ToInt32(result);
+    private static void AddElementCommonParams(SqlParameterCollection p, SaveElementRequest req)
+    {
+        p.AddWithValue("@Content", (object?)req.Content ?? DBNull.Value);
+        p.AddWithValue("@PosX", req.PosX);
+        p.AddWithValue("@PosY", req.PosY);
+        p.AddWithValue("@Width", req.Width);
+        p.AddWithValue("@Height", req.Height);
+        p.AddWithValue("@ZIndex", req.ZIndex);
+        p.AddWithValue("@StyleJson", (object?)req.StyleJson ?? DBNull.Value);
     }
 
     private static SlideDto ReadSlide(SqlDataReader reader) => new()

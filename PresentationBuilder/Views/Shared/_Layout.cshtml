@@ -70,23 +70,11 @@
 
     @RenderBody()
 
+    <script src="~/js/slide-core.js" asp-append-version="true"></script>
     <script>
-        (() => {
-            const btn = document.getElementById('masterNewDeckBtn');
-            if (!btn) return;
-            btn.addEventListener('click', async () => {
-                const title = prompt('Enter new presentation title:', 'New Presentation');
-                if (!title) return;
-                const res = await fetch('/api/presentations', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ title })
-                });
-                if (!res.ok) return;
-                const created = await res.json();
-                window.location.href = `/Home/Editor/${created.presentationId}`;
-            });
-        })();
+        document.getElementById('masterNewDeckBtn')?.addEventListener('click', () => {
+            window.SlideCore.createDeckAndRedirect().catch(console.error);
+        });
     </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

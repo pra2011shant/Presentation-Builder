@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using PresentationBuilder.Models;
 using PresentationBuilder.Services;
@@ -12,10 +14,26 @@ public class PresentationsController : ControllerBase
     private readonly PresentationExportService _exportService;
     private readonly IWebHostEnvironment _env;
 
+    private static readonly JsonSerializerOptions IndentedCamelJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
+    };
+
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
         ".mp4", ".webm", ".ogg", ".mov"
+    };
+
+    private static readonly HashSet<string> ValidElementTypes = new(StringComparer.Ordinal)
+    {
+        "text", "image", "video"
+    };
+
+    private static readonly HashSet<string> ValidTransitions = new(StringComparer.Ordinal)
+    {
+        "none", "fade", "slide", "zoom"
     };
 
     public PresentationsController(
@@ -29,11 +47,8 @@ public class PresentationsController : ControllerBase
     }
 
     [HttpGet("presentations")]
-    public async Task<IActionResult> GetPresentations()
-    {
-        var list = await _repo.GetAllPresentationsAsync();
-        return Ok(list);
-    }
+    public async Task<IActionResult> GetPresentations() =>
+        Ok(await _repo.GetAllPresentationsAsync());
 
     [HttpGet("presentations/{id:int}")]
     public async Task<IActionResult> GetPresentation(int id)
@@ -73,6 +88,13 @@ public class PresentationsController : ControllerBase
         return slide is null ? BadRequest() : Ok(slide);
     }
 
+    [HttpPost("slides/{slideId:int}/duplicate")]
+    public async Task<IActionResult> DuplicateSlide(int slideId)
+    {
+        var slide = await _repo.DuplicateSlideAsync(slideId);
+        return slide is null ? NotFound() : Ok(slide);
+    }
+
     [HttpPut("presentations/{id:int}/slides/reorder")]
     public async Task<IActionResult> ReorderSlides(int id, [FromBody] ReorderSlidesRequest req)
     {
@@ -83,7 +105,8 @@ public class PresentationsController : ControllerBase
     [HttpPut("slides/{slideId:int}")]
     public async Task<IActionResult> UpdateSlide(int slideId, [FromBody] UpdateSlideRequest req)
     {
-        var slide = await _repo.UpdateSlideAsync(slideId, req.Title, req.BackgroundColor, req.TransitionType);
+        var transition = ValidTransitions.Contains(req.TransitionType) ? req.TransitionType : "fade";
+        var slide = await _repo.UpdateSlideAsync(slideId, req.Title, req.BackgroundColor, transition);
         return slide is null ? NotFound() : Ok(slide);
     }
 
@@ -97,6 +120,10 @@ public class PresentationsController : ControllerBase
     [HttpPost("slides/{slideId:int}/elements")]
     public async Task<IActionResult> AddElement(int slideId, [FromBody] SaveElementRequest req)
     {
+        if (!ValidElementTypes.Contains(req.ElementType))
+        {
+            return BadRequest(new { error = "Unsupported element type." });
+        }
         var element = await _repo.AddSlideElementAsync(slideId, req);
         return element is null ? BadRequest() : Ok(element);
     }
@@ -157,20 +184,14 @@ public class PresentationsController : ControllerBase
         var presentation = await _repo.GetPresentationByIdAsync(id);
         if (presentation is null) return NotFound();
 
-        var json = System.Text.Json.JsonSerializer.Serialize(presentation, new System.Text.Json.JsonSerializerOptions
-        {
-            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
-            WriteIndented = true
-        });
-        var fileName = $"{SanitizeFileName(presentation.Title)}.json";
-        return File(System.Text.Encoding.UTF8.GetBytes(json), "application/json", fileName);
+        var json = JsonSerializer.Serialize(presentation, IndentedCamelJsonOptions);
+        return File(Encoding.UTF8.GetBytes(json), "application/json", $"{SanitizeFileName(presentation.Title)}.json");
     }
 
     [HttpPost("presentations/import")]
-    public async Task<IActionResult> ImportJson([FromBody] System.Text.Json.JsonElement payload)
+    public async Task<IActionResult> ImportJson([FromBody] JsonElement payload)
     {
-        var rawJson = payload.GetRawText();
-        var newId = await _repo.ImportPresentationJsonAsync(rawJson);
+        var newId = await _repo.ImportPresentationJsonAsync(payload.GetRawText());
         return Ok(new { presentationId = newId });
     }
 
@@ -181,8 +202,7 @@ public class PresentationsController : ControllerBase
         if (presentation is null) return NotFound();
 
         var bytes = await _exportService.ExportPptxAsync(presentation);
-        var fileName = $"{SanitizeFileName(presentation.Title)}.pptx";
-        return File(bytes, "application/vnd.openxmlformats-officedocument.presentationml.presentation", fileName);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.presentationml.presentation", $"{SanitizeFileName(presentation.Title)}.pptx");
     }
 
     [HttpGet("presentations/{id:int}/export/pdf")]
@@ -192,8 +212,7 @@ public class PresentationsController : ControllerBase
         if (presentation is null) return NotFound();
 
         var bytes = await _exportService.ExportPdfAsync(presentation);
-        var fileName = $"{SanitizeFileName(presentation.Title)}.pdf";
-        return File(bytes, "application/pdf", fileName);
+        return File(bytes, "application/pdf", $"{SanitizeFileName(presentation.Title)}.pdf");
     }
 
     private static string SanitizeFileName(string? title)

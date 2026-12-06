@@ -1,6 +1,13 @@
 (() => {
-    const VIRTUAL_W = 960;
-    const VIRTUAL_H = 540;
+    const {
+        VIRTUAL_W,
+        VIRTUAL_H,
+        api,
+        parseStyle,
+        createElementNode,
+        createDeckAndRedirect,
+        importDeckFile
+    } = window.SlideCore;
     const SNAP_THRESHOLD = 6;
 
     const appShell = document.getElementById('appShell');
@@ -84,45 +91,6 @@
         elSaveStatus.textContent = text;
     }
 
-    async function api(url, method = 'GET', body = null) {
-        const opts = { method, headers: {} };
-        if (body !== null) {
-            opts.headers['Content-Type'] = 'application/json';
-            opts.body = JSON.stringify(body);
-        }
-        const res = await fetch(url, opts);
-        if (!res.ok) {
-            throw new Error(`API ${method} ${url} failed (${res.status})`);
-        }
-        if (res.status === 204) return null;
-        const ct = res.headers.get('content-type') || '';
-        return ct.includes('application/json') ? res.json() : null;
-    }
-
-    function parseStyle(el) {
-        const defaults = {
-            fontFamily: 'Inter, Segoe UI, sans-serif',
-            fontSize: 24,
-            fontWeight: '400',
-            fontStyle: 'normal',
-            textAlign: 'left',
-            color: '#1e293b',
-            backgroundColor: 'transparent',
-            borderRadius: 8,
-            opacity: 1,
-            shadow: 'none',
-            animation: 'none',
-            objectFit: 'cover',
-            videoPlayMode: 'click',
-            rotation: 0
-        };
-        try {
-            return { ...defaults, ...(el.styleJson ? JSON.parse(el.styleJson) : {}) };
-        } catch {
-            return defaults;
-        }
-    }
-
     function getActiveSlide() {
         if (!state.presentation) return null;
         return state.presentation.slides.find(s => s.slideId === state.activeSlideId) || null;
@@ -132,17 +100,6 @@
         const slide = getActiveSlide();
         if (!slide || !state.selectedElementId) return null;
         return slide.elements.find(e => e.elementId === state.selectedElementId) || null;
-    }
-
-    function toEmbedVideoUrl(url, autoPlay = false) {
-        if (!url) return null;
-        const ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{6,})/);
-        if (ytMatch) {
-            return autoPlay
-                ? `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&mute=1`
-                : `https://www.youtube.com/embed/${ytMatch[1]}`;
-        }
-        return null;
     }
 
     // -------------------------------------------------------------------------
@@ -379,105 +336,39 @@
     }
 
     function buildElementDom(el, interactive, isPresentMode = false) {
-        const style = parseStyle(el);
-        const wrap = document.createElement('div');
-        wrap.className = interactive ? 'canvas-el' : 'canvas-el-static';
-        if (interactive && el.posY < 32) {
-            wrap.classList.add('rotate-bottom');
-        }
-        wrap.style.position = 'absolute';
-        wrap.style.left = `${el.posX}px`;
-        wrap.style.top = `${el.posY}px`;
-        wrap.style.width = `${el.width}px`;
-        wrap.style.height = `${el.height}px`;
-        wrap.style.zIndex = String(el.zIndex || 1);
-        wrap.style.opacity = String(style.opacity ?? 1);
-        wrap.style.borderRadius = `${style.borderRadius || 0}px`;
-        wrap.style.transform = style.rotation ? `rotate(${style.rotation}deg)` : '';
-
-        if (interactive && el.elementId === state.selectedElementId) {
-            wrap.classList.add('selected');
-        }
-
-        const inner = document.createElement('div');
-        inner.className = `canvas-el-inner shadow-${style.shadow || 'none'}`;
-        inner.style.borderRadius = `${style.borderRadius || 0}px`;
-        inner.style.backgroundColor = style.backgroundColor || 'transparent';
-
-        if (isPresentMode && style.animation && style.animation !== 'none') {
-            wrap.classList.add(`anim-${style.animation}`);
-        }
-
-        if (el.elementType === 'text') {
-            const txt = document.createElement('div');
-            txt.className = 'el-text-content';
-            txt.textContent = el.content || '';
-            txt.style.fontFamily = style.fontFamily;
-            txt.style.fontSize = `${style.fontSize}px`;
-            txt.style.fontWeight = style.fontWeight;
-            txt.style.fontStyle = style.fontStyle;
-            txt.style.textAlign = style.textAlign;
-            txt.style.color = style.color;
-            inner.appendChild(txt);
-
-            if (interactive) {
-                wrap.addEventListener('dblclick', (ev) => {
-                    ev.stopPropagation();
-                    activateTextEdit(wrap, txt, el);
-                });
-
-                txt.addEventListener('blur', async () => {
-                    if (txt.contentEditable !== 'true') return;
-                    txt.contentEditable = 'false';
-                    const newText = txt.innerText;
-                    if (newText !== el.content) {
-                        const slide = getActiveSlide();
-                        pushUndoSnapshot(slide);
-                        el.content = newText;
-                        await persistElement(el);
-                        renderThumbnails();
-                    }
-                });
-            }
-        } else if (el.elementType === 'image') {
-            const img = document.createElement('img');
-            img.className = 'el-image-content';
-            img.src = el.content || '';
-            img.alt = 'Slide image';
-            img.style.objectFit = style.objectFit || 'cover';
-            img.draggable = false;
-            inner.appendChild(img);
-        } else if (el.elementType === 'video') {
-            const vWrap = document.createElement('div');
-            vWrap.className = 'el-video-wrap';
-            const autoPlay = isPresentMode && style.videoPlayMode === 'auto';
-            const embed = toEmbedVideoUrl(el.content, autoPlay);
-            if (embed) {
-                const iframe = document.createElement('iframe');
-                iframe.src = embed;
-                iframe.allow = 'autoplay; fullscreen';
-                iframe.allowFullscreen = true;
-                vWrap.appendChild(iframe);
-            } else {
-                const video = document.createElement('video');
-                video.src = el.content || '';
-                video.controls = isPresentMode;
-                if (autoPlay) {
-                    video.autoplay = true;
-                    video.muted = true;
-                    video.loop = true;
-                    video.playsInline = true;
-                } else {
-                    video.muted = !isPresentMode;
-                }
-                vWrap.appendChild(video);
-            }
-            inner.appendChild(vWrap);
-        }
-
-        wrap.appendChild(inner);
+        const { wrap } = createElementNode(el, { interactive, isPresentMode });
 
         if (interactive) {
+            if (el.posY < 32) {
+                wrap.classList.add('rotate-bottom');
+            }
+            if (el.elementId === state.selectedElementId) {
+                wrap.classList.add('selected');
+            }
+
+            if (el.elementType === 'text') {
+                const txt = wrap.querySelector('.el-text-content');
+                if (txt) {
+                    wrap.addEventListener('dblclick', (ev) => {
+                        ev.stopPropagation();
+                        activateTextEdit(wrap, txt, el);
+                    });
+
+                    txt.addEventListener('blur', async () => {
+                        if (txt.contentEditable !== 'true') return;
+                        txt.contentEditable = 'false';
+                        const newText = txt.innerText;
+                        if (newText !== el.content) {
+                            const slide = getActiveSlide();
+                            pushUndoSnapshot(slide);
+                            el.content = newText;
+                            await persistElement(el);
+                            renderThumbnails();
+                        }
+                    });
+                }
+            }
+
             wrap.dataset.elementId = String(el.elementId);
             bindElementDrag(wrap, el);
 
@@ -1064,11 +955,8 @@
         window.location.href = `/Home/Editor/${elDeckSwitcher.value}`;
     });
 
-    document.getElementById('btnNewDeck').addEventListener('click', async () => {
-        const title = prompt('New presentation title:', 'New Presentation');
-        if (!title) return;
-        const created = await api('/api/presentations', 'POST', { title });
-        window.location.href = `/Home/Editor/${created.presentationId}`;
+    document.getElementById('btnNewDeck').addEventListener('click', () => {
+        createDeckAndRedirect().catch(console.error);
     });
 
     document.getElementById('btnAddSlide').addEventListener('click', async () => {
@@ -1193,11 +1081,8 @@
         const file = importJsonInput.files?.[0];
         if (!file) return;
         try {
-            const text = await file.text();
-            const parsed = JSON.parse(text);
             setSaveStatus('Importing...');
-            const res = await api('/api/presentations/import', 'POST', parsed);
-            window.location.href = `/Home/Editor/${res.presentationId}`;
+            await importDeckFile(file);
         } catch (err) {
             console.error(err);
             alert('Invalid presentation JSON file.');

@@ -181,6 +181,7 @@ PresentationBuilder/
     ├── wwwroot/
     │   ├── css/editor.css                    # Master, Dashboard, Studio & Player styles
     │   └── js/
+    │       ├── slide-core.js                 # Shared 16:9 renderer, style parser & API helper
     │       ├── dashboard.js                  # Dashboard previews, search, import/delete
     │       ├── editor.js                     # Canvas drag, resize, rotate, smart guides, undo/redo
     │       └── watch.js                      # Web Player slideshow, auto-play & transitions

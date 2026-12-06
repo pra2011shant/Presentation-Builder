@@ -17,6 +17,11 @@ public class PresentationExportService
     private const int CanvasWidth = 960;
     private const int CanvasHeight = 540;
 
+    private static readonly JsonSerializerOptions StyleJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly IWebHostEnvironment _env;
     private readonly IHttpClientFactory _httpClientFactory;
 
@@ -167,18 +172,20 @@ public class PresentationExportService
 
     public async Task<byte[]> ExportPdfAsync(PresentationDetailDto presentation)
     {
-        var imageCache = new Dictionary<int, byte[]>();
-        foreach (var slide in presentation.Slides)
+        var imageElements = presentation.Slides
+            .SelectMany(s => s.Elements)
+            .Where(e => e.ElementType == "image")
+            .ToList();
+
+        var loadedImages = await Task.WhenAll(imageElements.Select(async el => new
         {
-            foreach (var el in slide.Elements.Where(e => e.ElementType == "image"))
-            {
-                var loaded = await TryLoadMediaBytesAsync(el.Content);
-                if (loaded is not null)
-                {
-                    imageCache[el.ElementId] = loaded.Value.Bytes;
-                }
-            }
-        }
+            el.ElementId,
+            Data = await TryLoadMediaBytesAsync(el.Content)
+        }));
+
+        var imageCache = loadedImages
+            .Where(x => x.Data is not null)
+            .ToDictionary(x => x.ElementId, x => x.Data!.Value.Bytes);
 
         var doc = Document.Create(container =>
         {
@@ -404,10 +411,7 @@ public class PresentationExportService
         if (string.IsNullOrWhiteSpace(styleJson)) return new ElementStyle();
         try
         {
-            return JsonSerializer.Deserialize<ElementStyle>(styleJson, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            }) ?? new ElementStyle();
+            return JsonSerializer.Deserialize<ElementStyle>(styleJson, StyleJsonOptions) ?? new ElementStyle();
         }
         catch
         {
